@@ -67,7 +67,9 @@ float ombrage(vec3 P,vec3 N){
 vec3 ciel9(vec3 n){return max(vec3(0.),sh[0]+sh[1]*n.y+sh[2]*n.z+sh[3]*n.x+sh[4]*(n.x*n.y)+sh[5]*(n.y*n.z)+sh[6]*(3.*n.z*n.z-1.)+sh[7]*(n.x*n.z)+sh[8]*(n.x*n.x-n.y*n.y));}
 vec2 dfg(float r,float nv){vec4 k=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04); float a=min(k.x*k.x,exp2(-9.28*nv))*k.x+k.y; return vec2(-1.04,1.04)*a+k.zw;}
 
-/** genre : 0 matière ordinaire, 1 feuillage (la lumière passe au travers), 2 peau. sss : ce qui passe au travers. */
+/** genre : 0 matière ordinaire, 1 feuillage (la lumière passe au travers), 2 peau. sss : ce qui passe au travers.
+    occ : les creux dessinés dans la matière. Comme dans la version Unreal, ils retiennent le rebond du sol (REB), pas la lumière du ciel : une trace de pas à l'ombre est grise, pas noire.
+    Trois dixièmes restent, à la place de l'ombre de contact qu'Unreal calcule à l'écran ; les gens s'en font un peu plus à eux-mêmes. */
 vec3 eclaire(vec3 base,vec3 N,vec3 V,vec3 P,vec3 Ng,float rug,float spe,float occ,vec3 sss,int genre){
  float nl=dot(N,SOLEIL), nv=max(dot(N,V),1e-3), s=(nl>0.||genre>0)?ombrage(P,Ng*(dot(Ng,SOLEIL)<0.?-1.:1.)):0.;
  vec3 r=vec3(0.);
@@ -77,11 +79,11 @@ vec3 eclaire(vec3 base,vec3 N,vec3 V,vec3 P,vec3 Ng,float rug,float spe,float oc
   r+=(base+D*vis*F)*nl*s;
  }
  if(genre==1&&s>0.){ float w=sat((-nl+.5)/2.25), vl=max(-dot(V,SOLEIL),0.), d=vl*vl*(.1296-1.)+1.; r+=sss*w*(.1296/(d*d))*s; }
- else if(genre==2&&s>0.) r+=sss*(sat((-nl+.35)*.35)+.5*pow(max(-dot(V,SOLEIL),0.),12.))*s;
+ else if(genre==2&&s>0.) r+=sss*mix(.225+.4584*pow(sat((nl+.5)/1.5),1.5),3.1416,sat(1.4*pow(max(-dot(V,SOLEIL),0.),12.)))*s;
  r*=RAYONS;
- vec3 a=base*ciel9(N); if(genre==1) a+=sss*ciel9(-N)*.5; else if(genre==2) a+=sss*ciel9(-N)*.4;
- vec2 e=dfg(rug,nv); vec3 R=reflect(-V,N); float os=sat(pow(nv+occ,exp2(-16.*rug-1.))-1.+occ);
- r+=(a*occ+textureLod(reflets,R,rug*rug*5.+rug*1.).rgb*(f0*e.x+f90*e.y)*os)*VOILE;
+ vec3 a=base*ciel9(N); if(genre==1) a+=sss*ciel9(-N); else if(genre==2) a+=sss*ciel9(N);
+ vec2 e=dfg(rug,nv); vec3 R=reflect(-V,N); float vu=mix(1.,occ,.3)*(genre==2?.85:1.);
+ r+=(a+textureLod(reflets,R,rug*rug*5.+rug*1.).rgb*(f0*e.x+f90*e.y))*vu*VOILE;
  return r;}
 
 vec3 embrume(vec3 c,vec3 P){

@@ -172,7 +172,7 @@ export class Monde {
     const ciel = this.ciel = new Mesh(rendu.ecran.geometry, m.ciel()); ciel.frustumCulled = false; ciel.matrixAutoUpdate = ciel.matrixWorldAutoUpdate = false; ciel.renderOrder = 6;
     rendu.scene.add(this.sol.maillage, this.mer.maillage, ciel);
     for (const t of Object.values(I)) rendu.r.initTexture(t);
-    rendu.capteCiel(m.ciel(true));
+    rendu.poseCouleurs(d.couleurs); rendu.capteCiel(m.ciel(true));
     await pas(1);
     this.objets(d.objets, m);
     await pas(2);

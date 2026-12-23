@@ -11,6 +11,7 @@ const DEPOT = 'github.com/jonas-de-cuisinez-pour-bebe/massif', ENVOI = 'https://
 const TROP_TOT = 'Tes photos ne sont pas encore prêtes : réessaie dans un instant.';
 const MOINS = 500;                             // mètres : en dessous, ce n'est pas une séance
 export const PHOTO_L = 1440, PHOTO_H = 1800, POSES = 16; // une photo est la somme de plusieurs images : elle en sort bien plus nette
+const CHAMP = 2 * Math.atan(Math.tan(17 * Math.PI / 180) * PHOTO_H / PHOTO_L) * 180 / Math.PI; // 34 degrés en largeur, comme l'objectif de la version Unreal
 
 /** De beaux points de vue : le lieu, puis la caméra et ce qu'elle regarde dans le repère du vélo, en mètres (avant, droite, haut), et où en est le pédalier. */
 export const LIEUX = [
@@ -101,7 +102,7 @@ export class Fin {
       case 'voir': j.ouvre(f.adresse); break;
       case 'images': this.dit = this.donneImages() ? '' : TROP_TOT; break;
       case 'photos': // Strava refuse les images d'un jeu : on les télécharge, puis on ouvre la page où les déposer. En deux fois, car Chrome demande d'abord ici s'il peut donner plusieurs fichiers.
-        if (this.donnees) { this.donnees = false; this.dit = ''; j.ouvre(f.adresse + '/edit'); } else if (this.donneImages()) { this.donnees = true; this.dit = 'Elles sont dans tes téléchargements. Ouvre ta sortie, et glisse-les dedans.'; } else this.dit = TROP_TOT;
+        if (this.donnees) { this.dit = ''; this.donnees = !j.ouvre(f.adresse + '/edit'); } else if (this.donneImages()) { this.donnees = true; this.dit = 'Elles sont dans tes téléchargements. Ouvre ta sortie, et glisse-les dedans.'; } else this.dit = TROP_TOT;
         break;
     }
   }
@@ -174,7 +175,7 @@ export class Fin {
   pose([, T, a, b, phase]) {
     const { moi, monde, rendu } = this.j, I = moi.ile; moi.S = I.sA(T); moi.corps.enRoute(); moi.corps.tour = phase; moi.penche = 0;
     const o = moi.place(), A = plus(o.p, tourne(o.q, a)), B = plus(o.p, tourne(o.q, b)), [tangage, lacet] = cap(moins(B, A)); // le repère du vélo : avant, droite, haut
-    rendu.oeil.vise(A, quat(tangage, lacet, 0), 34, PHOTO_L / PHOTO_H, true);
+    rendu.oeil.vise(A, quat(tangage, lacet, 0), CHAMP, PHOTO_L / PHOTO_H, true);
     monde.vit(0, true, A); monde.joueur(o, moi.roues, moi.elle);
     rendu.ombres.forEach((m, i) => m.place(plus(A, rendu.oeil.d, [6, 30, 100][i]))); monde.choisit(plus(A, rendu.oeil.d, 6), () => true, 3);
   }

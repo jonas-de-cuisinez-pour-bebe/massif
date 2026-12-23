@@ -60,8 +60,9 @@ await passe(1.5); vrai_('relié', h.etat === PRET); vrai_('refus entendu', !h.fr
 await passe(3.5); vrai_('commandes obtenues au second essai', h.frein); vrai_('pente la plus forte : 6 %', Math.abs(h.raide - 0.06) < 1e-9);
 d.watts = 160; h.sent({ pente: 0.031, roulement: 0.004, air: 0.384 }); await passe(12);
 vrai_(`il roule : ${h.watts} W, ${h.kmh.toFixed(1)} km/h`, entre(h.watts, 120, 200) && h.kmh > 5); vrai_('pas de cadence', h.cadence < 0); vrai_('la pente est arrivée', Math.abs(d.pentes.at(-1).pente - 0.031) < 1e-9);
-d.pentes.length = 0; const n0 = h.recues; for (let i = 0; i < 40; ++i) { h.sent({ pente: 0.02 + 0.03 * Math.sin(i / 6), roulement: 0.004, air: 0.384 }); await passe(0.25); }
-const E = d.pentes.map((p, i) => i ? p.t - d.pentes[i - 1].t : 9).slice(1); vrai_(`pente changeante : ${d.pentes.length} envois en 10 s, ${Math.min(...E).toFixed(2)} s au moins entre deux`, entre(d.pentes.length, 10, 24) && Math.min(...E) > 0.35); vrai_(`${h.recues - n0} mesures en 10 s`, entre(h.recues - n0, 30, 45));
+// On note l'instant où le jeu décide d'envoyer, pas celui où le message arrive : un ordinateur occupé fait trembler le second.
+const E = [], ecrit = h.ecrit; h.ecrit = o => { if (o[0] === 0x11) E.push(t()); ecrit.call(h, o); }; d.pentes.length = 0; const n0 = h.recues; for (let i = 0; i < 40; ++i) { h.sent({ pente: 0.02 + 0.03 * Math.sin(i / 6), roulement: 0.004, air: 0.384 }); await passe(0.25); }
+delete h.ecrit; const pause = Math.min(...E.slice(1).map((x, i) => x - E[i])); vrai_(`pente changeante : ${E.length} envois en 10 s, ${pause.toFixed(2)} s au moins entre deux, ${d.pentes.length} arrivés`, entre(E.length, 10, 24) && pause >= 0.45 && E.length - d.pentes.length <= 1); vrai_(`${h.recues - n0} mesures en 10 s`, entre(h.recues - n0, 30, 45));
 vrai_('aucune demande refusée parce qu\'une autre courait', d.bousculades === 0); vrai_('jamais de pente négative', d.pentes.every(p => p.pente >= 0));
 
 console.log('Le Zwift Click');

@@ -36,7 +36,7 @@ class Jeu {
   note(t) { this.notes.push(`${horloge.t().toFixed(1)} ${t}`); if (this.notes.length > 500) this.notes.shift(); }
   mesure() {
     this.ratio = devicePixelRatio; const l = innerWidth, h = innerHeight; if (this.etat !== JOUE) { this.affiche.taille(l, h, this.ratio); this.affiche.dessine(this.avant, this.voile); }
-    this.rendu?.taille(l, h, this.ratio); if (this.ecran) this.ecran.version = -1; this.saut = true; this.encore = 3;
+    this.rendu?.taille(l, h, this.ratio); this.finesse?.accorde(); if (this.ecran) this.ecran.version = -1; this.saut = true; this.encore = 3;
   }
 
   // ---------------------------------------------------------------- L'ouverture
@@ -45,7 +45,7 @@ class Jeu {
     let rendu, d;
     try { rendu = this.rendu = new Rendu(ici('toile')); } catch (e) { this.tombe("Ce navigateur ne sait pas dessiner l'île : ouvre Massif dans Chrome", e); return; }
     ici('toile').addEventListener('webglcontextlost', e => { e.preventDefault(); this.range(); this.tombe('La carte graphique a décroché. Ta sortie est gardée : appuie sur Entrée', e); });
-    this.finesse = new Finesse(rendu, Math.min(garde.lit('finesse') ?? 1.5, this.ratio)); rendu.finesse = this.finesse.valeur; rendu.taille(innerWidth, innerHeight, this.ratio);
+    rendu.taille(innerWidth, innerHeight, this.ratio); this.finesse = new Finesse(rendu);
     const elle = garde.lit('elle') === true, Mo = x => Math.round(x / 1e6);
     try { d = await charge(elle ? 'elle' : 'lui', (part, r, t) => { this.but = part * 0.62; if (performance.now() - debut > 2500) a.texte = `L'île traverse l'océan : ${Mo(r)} Mo sur ${Mo(t)}`; }); }
     catch (e) { this.tombe("L'île n'est pas arrivée : vérifie le réseau, puis appuie sur Entrée", e); return; }
@@ -55,7 +55,7 @@ class Jeu {
     // Reconnaissance : une image à chacun de vingt endroits, cachée derrière l'affiche, pour que la carte graphique ait déjà tout dessiné une fois.
     a.texte = 'On gonfle les pneus';
     for (let k = 0; k < 20; ++k) { moi.vaA((0.9 + k * 0.75) % 15); this.peint(0, true); this.but = 0.84 + 0.007 * k; await image(); }
-    moi.enPlace(); moi.ageLieu = 100;
+    this.chronometre(); moi.enPlace(); moi.ageLieu = 100;
     const essai = +Q.get('trainer') || 0, pauses = (Q.get('pauses') ?? '').split(':').map(Number).filter(p => p > 0);
     this.trainer = new HomeTrainer({ t: horloge.t, connu: garde.lit('trainer')?.id, fantome: essai ? { watts: essai, pauses } : null }); this.pilote = new Pilote(monde.ile, this.trainer, garde);
     this.fin = new Fin(this); this.ecran = new Ecran(ici('ecran'), this);
@@ -63,6 +63,13 @@ class Jeu {
     this.note(`prêt en ${((performance.now() - debut) / 1000).toFixed(1)} s`); a.texte = 'En selle !'; this.but = 1; await attend(1.1);
     this.leve();
     paquet(elle ? 'lui' : 'elle').then(p => { this.autre = [elle ? 'lui' : 'elle', p]; }, () => {}); // l'autre cycliste, pour la touche P
+  }
+  /** Ce que coûte une image à dix endroits de l'île : de là vient la netteté du départ. Toujours quatre images d'avance : une à la fois, la carte graphique se rendort entre deux et paraît deux fois trop lente. */
+  chronometre() {
+    const { moi, rendu, finesse } = this, C = [], T = () => performance.now(), debut = T(), quatre = () => { for (let k = 0; k < 4; ++k) { ++this.tours; this.peint(1 / 60, true); } rendu.attend(); };
+    moi.vaA(1.95); rendu.attend(); do quatre(); while (T() - debut < 250); // le temps qu'elle prenne son élan
+    for (let k = 0; k < 10 && T() - debut < 1500; ++k) { moi.vaA((0.6 + k * 1.5) % 15); this.peint(1 / 60, true); rendu.attend(); const t = T(); quatre(); C.push((T() - t) / 4000); }
+    finesse.etalonne(C); this.note(`netteté ${finesse.valeur}, ${(finesse.cout(finesse.valeur) * 1000).toFixed(1)} ms par image`);
   }
   tombe(texte, e) { console.error(e); this.etat = PANNE; this.voile = 1; this.affiche.toile.hidden = false; this.affiche.texte = texte; this.affiche.taille(innerWidth, innerHeight, this.ratio); }
   /** L'affiche se lève sur la route immobile. */
@@ -87,13 +94,11 @@ class Jeu {
     const t = ms / 1000, reel = t - this.avant; if (reel < 0.012) return; // écran très rapide : une image sur deux suffit
     this.avant = t; if (devicePixelRatio !== this.ratio) this.mesure();
     if (this.etat !== JOUE) { this.accueil(t, Math.min(reel, 0.1)); return; }
-    const { finesse, rendu, fin } = this, mesure = finesse.mesure > 0; if (mesure) rendu.attend();
-    const debut = performance.now();
-    this.avance(reel);
+    const { finesse, fin } = this; this.avance(reel);
     const { corps } = this.moi, sage = this.calme > 40 && this.tours % 2 === 1, plat = this.pause && corps.etat !== PIED_A_TERRE; ++this.tours;
     if (this.etat === JOUE && fin.rideau < 1 && !sage && !(plat && this.encore <= 0)) {
       this.peint(this.calme > 40 ? reel * 2 : reel, this.pause); --this.encore;
-      if (mesure) { rendu.attend(); finesse.cout((performance.now() - debut) / 1000); } else if (this.calme < 40 && !plat) finesse.image(reel);
+      if (this.calme < 40 && !plat) finesse.image(reel);
     }
     this.ecran.rafraichit(t);
     this.nis++; this.tis += reel; if (this.tis > 0.5) { this.is = this.nis / this.tis; this.nis = this.tis = 0; this.veille(this.calme < 240); document.body.classList.toggle('cache-souris', fin.page === ROUTE && t - this.souris > 2.5); if (this.autre && (this.moi.V === 0 || this.voulu)) { this.monde.cycliste(...this.autre); this.autre = null; } }
@@ -130,11 +135,15 @@ class Jeu {
     if (!allume) { this.verrou.release(); this.verrou = null; return; }
     this.demande = true; try { this.verrou = await navigator.wakeLock.request('screen'); } catch { this.verrou = null; } this.demande = false;
   }
-  range() { if (!this.fin) return; if (!this.fin.clos) this.fin.retient(); this.pilote.retient(); garde.ecrit('finesse', this.finesse.valeur); }
+  range() { if (!this.fin) return; if (!this.fin.clos) this.fin.retient(); this.pilote.retient(); }
 
   // ---------------------------------------------------------------- Ce que demandent les pages
   imageSuivante() { return new Promise(requestAnimationFrame); }
-  ouvre(url) { this.note('ouvre ' + url); if (!this.discret) window.open(url, '_blank', 'noopener'); }
+  /** Une page web, dans un nouvel onglet. Le navigateur ne l'accepte qu'après un clic ou une touche : un bouton du Zwift Click ne lui suffit pas, alors on le dit. Rend faux s'il n'a pas voulu. */
+  ouvre(url) {
+    if (navigator.userActivation?.isActive === false) { this.fin.dit = "Le navigateur n'ouvre une page que sur un clic ou la touche Entrée."; return false; }
+    this.note('ouvre ' + url); if (!this.discret) window.open(url, '_blank', 'noopener'); return true;
+  }
   /** Un clic ou la touche R : le home trainer d'abord, les boutons du Zwift Click ensuite. */
   relie() { if (this.pilote.ligne().geste) this.trainer.choisit(); else if (this.proposeClick()) this.trainer.choisitClick(); }
   /** Il a déjà roulé avec un home trainer : au départ, on lui propose d'abord de le relier. Le navigateur veut un geste à chaque ouverture de la page. */

@@ -1,15 +1,25 @@
 // La fabrique d'images : ombres du soleil, île en haute lumière avec bords lissés, éclat, puis couleurs finales. Tout le reste du jeu ne connaît que Rendu.dessine().
 import {
-  WebGLRenderer, WebGLRenderTarget, WebGLCubeRenderTarget, DepthTexture, Texture, DataTexture, Camera, Scene, Mesh, BufferGeometry, BufferAttribute, RawShaderMaterial, GLSL3, Sphere, Vector3,
+  WebGLRenderer, WebGLRenderTarget, WebGLCubeRenderTarget, DepthTexture, Texture, DataTexture, Data3DTexture, Camera, Scene, Mesh, BufferGeometry, BufferAttribute, RawShaderMaterial, GLSL3, Sphere, Vector3,
   HalfFloatType, UnsignedByteType, UnsignedShortType, UnsignedIntType, FloatType, RGBAFormat, RGBFormat, RedFormat, DepthFormat, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RepeatWrapping, ClampToEdgeWrapping,
-  LessEqualCompare, NoColorSpace, SRGBColorSpace, LinearSRGBColorSpace, NoBlending, CustomBlending, OneFactor, AddEquation, DoubleSide,
+  LessEqualCompare, NoColorSpace, SRGBColorSpace, LinearSRGBColorSpace, NoBlending, CustomBlending, OneFactor, SrcAlphaFactor, AddEquation, DoubleSide,
 } from '../../vendor/three.module.min.js';
 import { U, SOLEIL, CASCADES, TETE } from './commun.js';
 import { Lot } from './lot.js';
 import { tourne } from '../outils.js';
 
-/** Part de chaque étage de l'éclat, du plus serré au plus large. */
-const ECLAT = [.3465, .138, .1176, .045, .065, .10];
+/** L'éclat de la version Unreal : six flous en cloche, de plus en plus larges. Pour chacun, sa force, puis son écart type en part de la largeur de l'image. */
+export const HALO = [[.3465, .00104], [.138, .00346], [.1176, .0069], [.066, .0346], [.066, .104], [.061, .221]].map(([f, l]) => [f * .45 / 6, l]);
+/** Chez nous, huit images réduites de moitié en moitié : chaque flou se partage entre les deux qui l'encadrent. t : le côté d'un point réduit, en points de l'image. */
+const ETAGES = 8;
+export function partage(large, halo = HALO) {
+  const t = i => 4 << i, V = [], P = Array(ETAGES).fill(0); let bas = 1.25, haut = 8 / 3;
+  for (let i = 0; i < ETAGES; ++i) { if (i) { bas += 1.25 * t(i - 1) ** 2; haut += 2 / 3 * t(i) ** 2; } V.push(bas + haut); }
+  for (const [f, l] of halo) { const v = (l * large) ** 2; let i = 0; while (i < ETAGES - 2 && v > V[i + 1]) ++i; const k = Math.min(1, Math.max(0, (v - V[i]) / (V[i + 1] - V[i]))); P[i] += f * (1 - k); P[i + 1] += f * k; }
+  return P;
+}
+/** Piqué des photos : à cette valeur, leurs détails ont la même force que dans la version Unreal. */
+const PIQUE = .5;
 /** Un seul triangle qui couvre toute l'image. */
 const VOILE = new BufferGeometry(); VOILE.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 3, -1, -1, 3]), 2)); VOILE.boundingSphere = new Sphere(new Vector3(), 1e6);
 const PLEIN = 'precision highp float; in vec2 position; out vec2 vU; void main(){vU=position*.5+.5; gl_Position=vec4(position,0.,1.);}';
@@ -122,41 +132,43 @@ export class Rendu {
   }
   redimensionne(c, w, h) { if (c && c.width === w && c.height === h) return c; if (c) c.setSize(w, h); else c = this.nouvelleCible(w, h); this.etages(w, h); return c; }
   etages(w, h) {
-    this.eclats ??= [];
-    for (let i = 0; i < 6; ++i) {
+    this.eclats ??= []; this.parts = partage(w);
+    for (let i = 0; i < ETAGES; ++i) {
       const a = Math.max(1, Math.round(w / (4 << i))), b = Math.max(1, Math.round(h / (4 << i)));
       if (this.eclats[i]) this.eclats[i].setSize(a, b);
       else { const c = this.eclats[i] = new WebGLRenderTarget(a, b, { format: RGBAFormat, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false, depthBuffer: false }); c.texture.colorSpace = NoColorSpace; }
     }
   }
 
-  matiere(points, uniforms, plus = {}) { return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: PLEIN, fragmentShader: 'precision highp float; precision highp sampler2D; in vec2 vU; layout(location=0) out vec4 s;\n' + points, uniforms, depthTest: false, depthWrite: false, blending: NoBlending, ...plus }); }
+  matiere(points, uniforms, plus = {}) { return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: PLEIN, fragmentShader: 'precision highp float; precision highp sampler2D; precision highp sampler3D; in vec2 vU; layout(location=0) out vec4 s;\n' + points, uniforms, depthTest: false, depthWrite: false, blending: NoBlending, ...plus }); }
   prepareFin() {
     const v = x => ({ value: x });
     // Éclat : on réduit l'image quatre fois, puis de moitié en moitié, et on remonte en additionnant.
     this.reduit = this.matiere(`uniform sampler2D t; uniform vec2 p; uniform float premier;
 vec3 l(vec2 o){vec3 c=texture(t,vU+o*p).rgb; if(premier>.5){c=c/max(1.-max(c.r,max(c.g,c.b)),.004); c*=1./(1.+max(c.r,max(c.g,c.b))*.02);} return c;}
 void main(){s=vec4((l(vec2(-1.,-1.))+l(vec2(1.,-1.))+l(vec2(-1.,1.))+l(vec2(1.,1.)))*.25,1.);}`, { t: v(null), p: v([0, 0]), premier: v(0) });
-    this.monte = this.matiere(`uniform sampler2D t; uniform vec2 p; uniform float k;
+    this.monte = this.matiere(`uniform sampler2D t; uniform vec2 p; uniform float k, deja;
 void main(){vec3 c=texture(t,vU).rgb*4.; c+=(texture(t,vU+vec2(p.x,0.)).rgb+texture(t,vU-vec2(p.x,0.)).rgb+texture(t,vU+vec2(0.,p.y)).rgb+texture(t,vU-vec2(0.,p.y)).rgb)*2.;
-c+=texture(t,vU+p).rgb+texture(t,vU-p).rgb+texture(t,vU+vec2(p.x,-p.y)).rgb+texture(t,vU+vec2(-p.x,p.y)).rgb; s=vec4(c/16.*k,1.);}`, { t: v(null), p: v([0, 0]), k: v(1) }, { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendEquation: AddEquation });
-    this.fin = this.matiere(`uniform sampler2D t, eclat; uniform float graine, brut, sombre; uniform vec2 taille;
+c+=texture(t,vU+p).rgb+texture(t,vU-p).rgb+texture(t,vU+vec2(p.x,-p.y)).rgb+texture(t,vU+vec2(-p.x,p.y)).rgb; s=vec4(c/16.*k,deja);}`, { t: v(null), p: v([0, 0]), k: v(1), deja: v(1) }, { blending: CustomBlending, blendSrc: OneFactor, blendDst: SrcAlphaFactor, blendEquation: AddEquation });
+    this.fin = this.matiere(`uniform sampler2D t, eclat; uniform sampler3D couleurs; uniform float graine, brut, sombre;
 float alea(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031+graine); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z);}
-// Courbe de film : la forme vient de l'ajustement de S. Hill (MIT, repris de Three.js) ; les réglages, des images de la version Unreal prises aux mêmes endroits.
-const mat3 ENTREE=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), SORTIE=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
-vec3 film(vec3 c){c=ENTREE*c; c=(c*(c+.04065)-.00009)/(c*(.98373*c+.2715)+.7157); return clamp(SORTIE*c,0.,1.);}
-void main(){vec3 c=texture(t,vU).rgb; c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
- if(brut<.5||brut>1.5) c+=texture(eclat,vU).rgb*${(ECLAT[0] * .45).toFixed(4)};
+void main(){vec3 c=texture(t,vU).rgb;
+ c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
+ if(brut<.5||brut>1.5) c+=texture(eclat,vU).rgb;
  if(brut>.5){s=vec4(c,1.); return;}
- vec2 q=(vU*2.-1.)*.28; float v=1./(1.+dot(q,q)); c*=v*v*vec3(1.832,1.947,2.062);
- float g=dot(c,vec3(.2126,.7152,.0722)); c=max(vec3(1e-6),mix(vec3(g),c,1.117)); c=.18*pow(c/.18,vec3(.888)); c*=mix(vec3(1.),vec3(1.03,1.,.94),smoothstep(.09,.5,g));
- c=film(c); c=mix(c*12.92,1.055*pow(max(c,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,c));
- c+=(alea(gl_FragCoord.xy)+alea(gl_FragCoord.xy+71.7)-1.)*.011; s=vec4(c*sombre,1.);}`, { t: v(null), eclat: v(null), graine: v(0), brut: v(0), sombre: v(1), taille: U.taille });
+ vec2 q=(vU*2.-1.)*.28; float v=1./(1.+dot(q,q)); c*=v*v; // les bords, un peu plus sombres
+ c=texture(couleurs,log2(1.+64.*max(c,vec3(0.)))*(32./33./log2(3073.))+.5/33.).rgb; c=pow(clamp(c,0.,1.),vec3(1./2.2)); // voir poseCouleurs
+ c+=(alea(gl_FragCoord.xy)+alea(gl_FragCoord.xy+71.7)-1.)*.011; s=vec4(c*sombre,1.);}`, { t: v(null), eclat: v(null), couleurs: v(null), graine: v(0), brut: v(0), sombre: v(1) });
   }
   /** Attend que la carte graphique ait vraiment fini : pour mesurer, jamais en temps normal. */
   attend() { const gl = this.gl; this.r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.point ??= new Uint8Array(4)); }
   passe(m, cible) { this.ecran.material = m; this.r.setRenderTarget(cible); this.r.render(this.passes, this.plat); }
 
+  /** Les couleurs finales : une table qui donne, pour 33 x 33 x 33 lumières, la réponse de l'image d'Unreal avec les réglages du jeu. De 0 à 48, plus serrée dans les sombres. */
+  poseCouleurs({ meta: { cote: n }, t: { table } }) {
+    const v = new Uint16Array(n * n * n * 4); for (let i = 0; i < n * n * n; ++i) { v.set(table.subarray(i * 3, i * 3 + 3), i * 4); v[i * 4 + 3] = 0x3c00; }
+    const c = new Data3DTexture(v, n, n, n); c.format = RGBAFormat; c.type = HalfFloatType; c.minFilter = c.magFilter = LinearFilter; c.colorSpace = NoColorSpace; c.needsUpdate = true; this.r.initTexture(c); this.fin.uniforms.couleurs.value = c;
+  }
   /** Le ciel, pris une fois pour toutes : ce qu'il éclaire (neuf nombres par couleur) et ce qui s'y reflète. */
   capteCiel(matiere) {
     const n = 128, c = new WebGLCubeRenderTarget(n, { format: RGBAFormat, type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true }); c.texture.colorSpace = NoColorSpace;
@@ -194,7 +206,9 @@ void main(){vec3 c=texture(t,vU).rgb; c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
   /** La photo, sur une toile. */
   developpe() {
     const { width: l, height: h } = this.somme, o = new Uint8Array(l * h * 4), t = document.createElement('canvas');
-    this.copie ??= this.matiere('uniform sampler2D t; void main(){s=vec4(texture(t,vec2(vU.x,1.-vU.y)).rgb,1.);}', { t: { value: null } });
+    this.copie ??= this.matiere(`uniform sampler2D t; uniform float k; void main(){ivec2 T=textureSize(t,0), q=ivec2(gl_FragCoord.xy), m=T-1; q.y=m.y-q.y;
+#define L(x,y) texelFetch(t,clamp(q+ivec2(x,y),ivec2(0),m),0).rgb
+vec3 c=L(0,0), a=L(1,0), b=L(-1,0), d=L(0,1), e=L(0,-1), f=(c*4.+(a+b+d+e)*2.+L(1,1)+L(-1,1)+L(1,-1)+L(-1,-1))/16.; s=vec4(clamp(c+(c-f)*k,0.,1.),1.);}`, { t: { value: null }, k: { value: PIQUE } }); // seize images additionnées sont très douces : on leur rend du piqué
     this.copie.uniforms.t.value = this.somme.texture; this.passe(this.copie, this.tirage); this.r.readRenderTargetPixels(this.tirage, 0, 0, l, h, o);
     t.width = l; t.height = h; t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(o.buffer), l, h), 0, 0); return t;
   }
@@ -212,8 +226,8 @@ void main(){vec3 c=texture(t,vU).rgb; c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
     const E = cible === this.cible ? this.eclats : null;
     if (E) {
       const R = this.reduit.uniforms, M = this.monte.uniforms;
-      for (let i = 0; i < 6; ++i) { const s = i ? E[i - 1] : cible; R.t.value = s.texture; R.p.value = [1 / s.width, 1 / s.height]; R.premier.value = i ? 0 : 1; if (!i) this.reduit.uniforms.p.value = [1 / s.width, 1 / s.height]; this.passe(this.reduit, E[i]); }
-      for (let i = 5; i > 0; --i) { M.t.value = E[i].texture; M.p.value = [1 / E[i].width, 1 / E[i].height]; M.k.value = ECLAT[i] / ECLAT[i - 1]; this.passe(this.monte, E[i - 1]); }
+      for (let i = 0; i < ETAGES; ++i) { const s = i ? E[i - 1] : cible; R.t.value = s.texture; R.p.value = [1 / s.width, 1 / s.height]; R.premier.value = i ? 0 : 1; if (!i) this.reduit.uniforms.p.value = [1 / s.width, 1 / s.height]; this.passe(this.reduit, E[i]); }
+      for (let i = ETAGES - 1; i > 0; --i) { M.t.value = E[i].texture; M.p.value = [1 / E[i].width, 1 / E[i].height]; M.k.value = i === ETAGES - 1 ? this.parts[i] : 1; M.deja.value = this.parts[i - 1]; this.passe(this.monte, E[i - 1]); } // chaque étage : ce qu'il a déjà, dosé, plus tout ce qui vient des plus larges
       this.fin.uniforms.eclat.value = E[0].texture;
     }
     const F = this.fin.uniforms; F.t.value = cible.texture; F.graine.value = Math.random(); F.brut.value = +brut; F.sombre.value = sombre;

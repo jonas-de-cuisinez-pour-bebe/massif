@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 const RACINE = fileURLToPath(new URL('..', import.meta.url)), PORT = +(process.argv[2] || process.env.PORT || 8791);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.avif': 'image/avif', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.webmanifest': 'application/manifest+json' };
 createServer((q, r) => {
-  let f = normalize(decodeURIComponent(new URL(q.url, 'http://a').pathname)).replace(/^([/\\]|\.\.)+/, '');
-  if (!f || f.endsWith('/')) f += 'index.html';
   try {
+    let f = normalize(decodeURIComponent(new URL(q.url, 'http://a').pathname)).replace(/^([/\\]|\.\.)+/, '');
+    if (!f || f.endsWith('/')) f += 'index.html';
     const p = join(RACINE, f), s = statSync(p);
     if (!s.isFile()) throw 0;
     const e = `"${s.size}-${s.mtimeMs}"`;

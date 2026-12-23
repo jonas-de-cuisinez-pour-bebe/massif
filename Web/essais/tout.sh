@@ -1,11 +1,12 @@
 #!/bin/bash
-# Vérifie que la logique du navigateur donne les mêmes nombres que le jeu Unreal, puis la liaison Bluetooth et la mémoire des sorties. Une trentaine de secondes.
+# Vérifie que la logique du navigateur donne les mêmes nombres que le jeu Unreal, puis la netteté adaptative, la liaison Bluetooth et la mémoire des sorties. Une trentaine de secondes.
 #   Web/essais/tout.sh [dossier de l'export brut]     (l'export : Massif.app -exporte=<dossier>)
 set -e
 cd "$(dirname "$0")/../.."
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 CC="clang++ -std=c++20 -O2"
 $CC -o "$D/banc" Web/essais/banc.cpp && "$D/banc" > "$D/banc.json" && node Web/essais/banc.mjs "$D/banc.json"
+node Web/essais/finesse.mjs
 node Web/essais/memoire.mjs & A=$!
 node Web/essais/bluetooth.mjs & B=$!
 if [ -n "$1" ]; then
