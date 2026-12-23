@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "MsfPeople.h"
+#include "MsfPilot.h"
 #include "MsfRider.generated.h"
 
 class AMsfWorld;
@@ -28,6 +29,7 @@ public:
 	// Chargement : l'affiche reste devant tant que l'ile n'est pas prete, puis se leve (Veil de 1 a 0).
 	double Progress = 0, Veil = 1, Shown = 0; // Shown : ce que l'affiche montre, attente des dessins comprise
 	FString Doing;
+	FMsfPilot Pilot; // le home trainer
 	const AMsfWorld* GetIsland() const { return Island; }
 
 private:
@@ -42,8 +44,9 @@ private:
 	void Apply(const TArray<FString>& Set);
 	void Goto(double T);
 	void NextZone();
-	void More() { Target = FMath::Min(Target + 10, 600.0); }
-	void Less() { Target = FMath::Max(Target - 10, 0.0); }
+	void More() { if (!Pilot.Shift(1)) Target = FMath::Min(Target + 10, 600.0); }
+	void Less() { if (!Pilot.Shift(-1)) Target = FMath::Max(Target - 10, 0.0); }
+	void Gears() { Pilot.Auto(); }
 	void Pause() { bPaused = !bPaused; }
 	void NextView() { View = (View + 1) % 4; }
 	void SwapRider() { bWoman = !bWoman; Dress(); }
@@ -66,6 +69,7 @@ private:
 	int32 Frames = 0;
 	double Phase = 0, Spin = 0, Lean = 0, Last = 0, FpsTime = 0;
 	int32 FpsCount = 0;
+	int32 Looks = 0; bool bSaddled = false; // demandes de camera du Zwift Click ; deja monte en selle
 
 	// Mesure de fluidite et prises de vue, lancees en ligne de commande
 	struct FStop { FString Name; double T = 1; int32 Cam = -1; bool bAbs = false, bBike = false; TArray<double> N; TArray<FString> Set; };

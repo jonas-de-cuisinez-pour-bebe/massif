@@ -7,5 +7,6 @@ public class Massif : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "RenderCore", "RHI",
 			"ProceduralMeshComponent" });
+		if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.Add("CoreBluetooth"); // le home trainer
 	}
 }

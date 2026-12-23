@@ -84,13 +84,20 @@ void AMsfHud::Stripes(double X, double Y, double W, double H, float Alpha)
 	for (int32 I = 0; I < 4; ++I) { const double Y0 = Y + H * I / 4, Y1 = Y + H * (I + 1) / 4; const FVector2D P[4] = { {X, Y0}, {X + W, Y0}, {X + W, Y1}, {X, Y1} }; Poly(P, Fade(C[I], Alpha)); }
 }
 
-/** Texte en Caprasimo, police libre (Content/Polices/OFL.txt). Drop : de quoi poser la ligne de base a une hauteur de lettre sous Y. */
+/** Caprasimo, police libre (Content/Polices/OFL.txt). */
+static FSlateFontInfo Face(double Size)
+{
+	static const TSharedPtr<const FCompositeFont> Font = MakeShared<FStandaloneCompositeFont>(NAME_None, FPaths::ProjectContentDir() / TEXT("Polices/Caprasimo-Regular.ttf"), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+	return FSlateFontInfo(Font, float(Size * 0.75));
+}
+double AMsfHud::Wide(const FString& S, double Size) const { return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, Face(Size * U)).X; }
+
+/** Drop : de quoi poser la ligne de base a une hauteur de lettre sous Y. */
 double AMsfHud::Write(const FString& S, double X, double Y, double Size, const FLinearColor& C, double Align)
 {
 	constexpr double Drop = 0.073;
-	static const TSharedPtr<const FCompositeFont> Font = MakeShared<FStandaloneCompositeFont>(NAME_None, FPaths::ProjectContentDir() / TEXT("Polices/Caprasimo-Regular.ttf"), EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-	const FSlateFontInfo F(Font, float(Size * U * 0.75));
-	const double W = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, F).X;
+	const FSlateFontInfo F = Face(Size * U);
+	const double W = Wide(S, Size);
 	FCanvasTextItem It(FVector2D(X - W * Align, Y - Lift + Drop * Size * U), FText::FromString(S), F, C);
 	if (!Carrier) Carrier = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
 	It.Font = Carrier;
@@ -242,6 +249,14 @@ void AMsfHud::DrawHUD()
 		Write(TEXT("km/h"), X + 24 * U + B, Y + 116 * U, 13.5, Dim);
 		const double C = Write(TEXT("tr/min"), X + Pw - 18 * U, Y + 116 * U, 13.5, Dim, 1);
 		Write(FString::FromInt(FMath::RoundToInt32(R->Cadence)), X + Pw - 23 * U - C, Y + 104 * U, 27, Cream, 1);
+		int32 Mood = 0;
+		const FString T = R->Pilot.Line(Mood);
+		if (!T.IsEmpty())
+		{
+			Round(X, Y + Ph + 8 * U, FMath::Max(Pw, Wide(T, 13) + 46 * U), 30 * U, 15 * U, Cacao);
+			Disc(FVector2D(X + 17 * U, Y + Ph + 23 * U), 5 * U, Mood > 0 ? MsfCol::Avocat * 1.8f : Mood < 0 ? MsfCol::Terra : Fade(MsfCol::Moutarde, 0.55f + 0.45f * float(FMath::Sin(FPlatformTime::Seconds() * 4))));
+			Write(T, X + 30 * U, Y + Ph + 13.5 * U, 13, Cream);
+		}
 	}
 
 	// --- Profil : 150 m derriere, 1 050 m devant
@@ -312,8 +327,9 @@ void AMsfHud::DrawHUD()
 	// --- Touches
 	if (R->bPaused || R->Clock < 14)
 	{
-		const FString T = TEXT("Haut / Bas : watts     C : caméra     N : lieu suivant     P : cycliste     H : affichage     F : plein écran     Espace : pause");
-		const double L = 850 * U;
+		const bool bHand = R->Pilot.bHand;
+		const FString T = (bHand ? FString(TEXT("Haut / Bas : vitesses     B : boîte automatique")) : FString(TEXT("Haut / Bas : watts"))) + TEXT("     C : caméra     N : lieu suivant     P : cycliste     H : affichage     F : plein écran     Espace : pause");
+		const double L = Wide(T, 13) + 44 * U;
 		Round((W - L) / 2, H - 44 * U, L, 28 * U, 14 * U, Fade(MsfCol::Cacao, 0.75f));
 		Write(T, W / 2, H - 40 * U, 13, Cream, 0.5);
 	}

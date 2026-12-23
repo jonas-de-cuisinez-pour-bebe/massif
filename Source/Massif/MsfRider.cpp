@@ -82,6 +82,7 @@ void AMsfRider::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::P, IE_Pressed, this, &AMsfRider::SwapRider);
 	Input->BindKey(EKeys::H, IE_Pressed, this, &AMsfRider::ToggleHud);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AMsfRider::FullScreen);
+	Input->BindKey(EKeys::B, IE_Pressed, this, &AMsfRider::Gears);
 }
 
 static corps::Look Kit(bool bWoman)
@@ -201,6 +202,7 @@ void AMsfRider::BeginPlay()
 		GConfig->GetBool(TEXT("Massif"), TEXT("PleinEcran"), bWide, GGameUserSettingsIni);
 		if (FParse::Param(FCommandLine::Get(), TEXT("windowed"))) bWide = false;
 	}
+	Pilot.Start(bPlay);
 	// Pour jouer : une image par rafraichissement de l'ecran. Pour mesurer : le cout reel, sans synchro ni resolution automatique.
 	const bool bRaw = bMeasure && !Minutes && !FParse::Param(FCommandLine::Get(), TEXT("auto"));
 	Tune(TEXT("r.VSync"), bRaw ? TEXT("0") : TEXT("1"));
@@ -243,7 +245,7 @@ void AMsfRider::Ride(double Dt)
 {
 	const FMsfIsland& I = FMsfIsland::Get();
 	static const FMsfPhysics F;
-	Watts = FMath::FInterpTo(Watts, Target, Dt, 1.5);
+	Watts = Pilot.bHand ? FMath::FInterpTo(Watts, Pilot.Watts, Dt, 2.5) : FMath::FInterpTo(Watts, Pilot.bWait ? 0.0 : Target, Dt, 1.5);
 	// On freine avant une epingle, pas dedans.
 	double Limit = 1e9;
 	for (int32 K = 0; K < 12; ++K) Limit = FMath::Min(Limit, FMath::Sqrt(FMath::Square(FMsfPhysics::CornerLimit(I.Curve(S + K * 4))) + 2 * 3.2 * K * 4));
@@ -262,7 +264,7 @@ void AMsfRider::Ride(double Dt)
 	Ridden += Moved;
 	Climbed += FMath::Max(0.0, G) * Moved;
 	Clock += Dt;
-	Cadence = FMath::FInterpTo(Cadence, FMsfPhysics::CadenceFor(Watts, G), Dt, 1.2);
+	Cadence = Pilot.bHand ? FMath::FInterpTo(Cadence, Pilot.Cadence, Dt, 4) : FMath::FInterpTo(Cadence, FMsfPhysics::CadenceFor(Watts, G), Dt, 1.2);
 	Phase = FMath::Frac(Phase + Cadence / 60 * Dt);
 	Spin = FMath::Fmod(Spin + Moved / MsfPeople::WheelRadius, UE_DOUBLE_TWO_PI);
 	Lean = FMath::FInterpTo(Lean, FMath::Atan(V * V * I.Curve(S + V * 0.15) / 9.81), Dt, 4);
@@ -410,16 +412,19 @@ void AMsfRider::FullScreen()
 /** Essai des touches : on les envoie au moteur comme le ferait le clavier, et on note ce qui change. */
 void AMsfRider::Keys(double Real)
 {
-	static const FKey K[] = { EKeys::Up, EKeys::Up, EKeys::Down, EKeys::C, EKeys::C, EKeys::C, EKeys::C, EKeys::P, EKeys::P, EKeys::H, EKeys::H, EKeys::N, EKeys::SpaceBar, EKeys::SpaceBar, EKeys::F, EKeys::F };
+	static const FKey K[] = { EKeys::Up, EKeys::Up, EKeys::Down, EKeys::B, EKeys::B, EKeys::C, EKeys::C, EKeys::C, EKeys::C, EKeys::P, EKeys::P, EKeys::H, EKeys::H, EKeys::N, EKeys::SpaceBar, EKeys::SpaceBar, EKeys::F, EKeys::F };
+	constexpr int32 Full = UE_ARRAY_COUNT(K) - 2; // le passage en plein ecran, puis le retour
 	Wait += Real;
+	if (StopAt < 0 && Pilot.Sense.State == MsfTrainer::EState::Ready && (!Pilot.bHand || Pilot.Age < 6)) return; // avec « -trainer », on essaie les touches une fois lance
 	if (Real > 0.0205) Note(FString::Printf(TEXT("   lente %4.0f ms, %.2f s apres %s | jeu %5.1f, rendu %5.1f, envoi %5.1f, carte %5.1f"), Real * 1000, Wait, StopAt < 0 ? TEXT("le debut") : *K[StopAt].ToString(),
 		FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(GRHIThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0))));
-	if (StopAt == 14 && Wait > 1.5 && Wait - Real <= 1.5) MsfEcran::Reset();
-	if (Wait < (StopAt == 14 ? 5.5 : StopAt > 14 ? 2.0 : 0.6)) return;
+	if (StopAt == Full && Wait > 1.5 && Wait - Real <= 1.5) MsfEcran::Reset();
+	if (Wait < (StopAt == Full ? 5.5 : StopAt > Full ? 2.0 : 0.6)) return;
 	Wait = 0;
-	if (StopAt == 14) Note(TEXT("   plein ecran, ") + MsfEcran::Report());
+	if (StopAt == Full) Note(TEXT("   plein ecran, ") + MsfEcran::Report());
 	const FViewport* W = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
-	Note(FString::Printf(TEXT("touche %-9s : objectif %.0f W, vue %d, %s, affichage %d, pause %d, %.1f km/h, %s, fenetre %d x %d, %.0f images/s"), StopAt < 0 ? TEXT("(debut)") : *K[StopAt].ToString(), Target, View,
+	const FString Gear = Pilot.bHand ? FString::Printf(TEXT(", vitesse %d%s"), Pilot.Box.vitesse + 1, Pilot.Box.automatique ? TEXT(" auto") : TEXT(" manuelle")) : FString();
+	Note(FString::Printf(TEXT("touche %-9s : objectif %.0f W%s, vue %d, %s, affichage %d, pause %d, %.1f km/h, %s, fenetre %d x %d, %.0f images/s"), StopAt < 0 ? TEXT("(debut)") : *K[StopAt].ToString(), Target, *Gear, View,
 		bWoman ? TEXT("elle") : TEXT("lui"), int32(bHud), int32(bPaused), V * 3.6, *Zone, W ? W->GetSizeXY().X : 0, W ? W->GetSizeXY().Y : 0, Fps));
 	if (++StopAt >= UE_ARRAY_COUNT(K)) { bKeys = false; FPlatformMisc::RequestExit(false); return; }
 	APlayerController* PC = Cast<APlayerController>(GetController());
@@ -443,13 +448,14 @@ void AMsfRider::Diary(double Real, bool bEnd)
 	if (IFileManager::Get().FileSize(*File) > 1000000) IFileManager::Get().Delete(*File);
 	const FViewport* W = GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
 	FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s | %.0f s a %.1f images/s, lentes %d, pire %.0f ms | %s | nettete %.0f %% | %d x %d | %s, %.0f W"), *FDateTime::Now().ToString(TEXT("%d/%m %H:%M")), PageTime, PageFrames / PageTime, PageSlow, PageWorst * 1000,
-		*MsfEcran::Report(), PageSharp / PageFrames, W ? W->GetSizeXY().X : 0, W ? W->GetSizeXY().Y : 0, *Zone, Target) + LINE_TERMINATOR, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+		*MsfEcran::Report(), PageSharp / PageFrames, W ? W->GetSizeXY().X : 0, W ? W->GetSizeXY().Y : 0, *Zone, Watts) + LINE_TERMINATOR, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 	PageFrames = PageSlow = 0; PageTime = PageWorst = PageSharp = 0;
 }
 
 void AMsfRider::EndPlay(const EEndPlayReason::Type Why)
 {
 	Diary(0, true);
+	Pilot.Stop();
 	if (GEngine) GEngine->SetCustomTimeStep(nullptr);
 	Super::EndPlay(Why);
 }
@@ -501,7 +507,7 @@ void AMsfRider::Tick(float Dt)
 	Super::Tick(Dt);
 	const double Now = FPlatformTime::Seconds(), Real = Now - Last;
 	Last = Now;
-	if (bWide && bPlay && Frames >= 3 && MsfEcran::Front()) { bWide = false; FullScreen(); Last = FPlatformTime::Seconds(); return; }
+	if (bWide && bPlay && Frames >= 3 && !MsfTrainer::Asking() && MsfEcran::Front()) { bWide = false; FullScreen(); Last = FPlatformTime::Seconds(); return; }
 	if (!bReady)
 	{
 		if (++Frames < 3) return; // l'affiche d'abord
@@ -559,6 +565,9 @@ void AMsfRider::Tick(float Dt)
 	if (bTour) Tour(Real);
 	if (bKeys) Keys(Real);
 	if (!bMeasure && Lap <= 0 && !bTour) Diary(Real);
+	Pilot.Tick(FMath::Min(double(Dt), 0.1), S, V, bPaused);
+	if (Pilot.bHand && !bSaddled) { bSaddled = true; Ridden = Climbed = Clock = 0; } // la sortie commence au premier coup de pedale
+	if (Pilot.Sense.Looks != Looks) { Looks = Pilot.Sense.Looks; NextView(); }
 	if (!bPaused) Ride(FMath::Min(double(Dt), 0.1));
 	Island->bFrozen = bPaused;
 	Place();

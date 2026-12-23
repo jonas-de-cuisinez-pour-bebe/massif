@@ -8,6 +8,8 @@
 	<true/>
 	<key>LSSupportsGameMode</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Pour lire la puissance et la cadence de ton home trainer, et lui envoyer la pente de la route.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

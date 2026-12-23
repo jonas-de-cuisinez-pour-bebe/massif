@@ -19,5 +19,7 @@ echo "fabrication en cours, quelques minutes (journal : $J)"
   || { grep -E "error:|ERROR" "$J" | sort -u | cut -c1-260 | head -20; echo "La fabrication a échoué : voir $J"; exit 1; }
 A="$(find "$F/Sortie" -maxdepth 3 -name '*.app' | head -1)"; [ -n "$A" ] || { echo "application introuvable dans $F/Sortie"; exit 1; }
 ditto "$A" "$DESTINATION/Massif.app"
+# macOS rattache l'autorisation Bluetooth à la signature. On la fonde sur l'identifiant du jeu : l'accord donné une fois survit aux fabrications suivantes.
+codesign --force --sign - --identifier jeu.massif.ile --preserve-metadata=entitlements,flags -r='designated => identifier "jeu.massif.ile"' "$DESTINATION/Massif.app" 2> /dev/null
 codesign --verify --deep "$DESTINATION/Massif.app"
 echo "application prête : $DESTINATION/Massif.app ($(du -sh "$DESTINATION/Massif.app" | cut -f1 | tr -d ' '))"

@@ -9,7 +9,7 @@ struct FMsfPhysics
 	{
 		const double A = FMath::Atan(Grade);
 		const double Resist = MassKg * 9.81 * (FMath::Sin(A) + Crr * FMath::Cos(A)) + 0.5 * Rho * CdA * V * V;
-		const double Drive = Watts * Efficiency / FMath::Max(V, 1.5);
+		const double Drive = Watts * Efficiency / FMath::Max(V, 0.5); // assez bas pour monter au col a 60 W, sans fleche au depart
 		return FMath::Clamp(V + (Drive - Resist) / MassKg * Dt, 0.0, 25.0);
 	}
 	/** Dans les virages serres, on freine comme dans la vraie vie. */

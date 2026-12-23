@@ -34,4 +34,6 @@ private:
 	void Palm(const FVector2D& Foot, const FVector2D& Head, double Size, const FLinearColor& C);
 	double Lift = 0; // l'affiche se leve comme un rideau
 	double Write(const FString& S, double X, double Y, double Size, const FLinearColor& C, double Align = 0);
+	/** Largeur d'un texte de cette taille, en pixels. */
+	double Wide(const FString& S, double Size) const;
 };

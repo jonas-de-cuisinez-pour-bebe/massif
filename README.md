@@ -20,13 +20,15 @@ Tout ce qu'on voit est fabriqué par le code : le relief, les plantes, les maiso
 - Une boucle de 6,7 km avec 99 m de dénivelé et des pentes jusqu'à 9,4 %.
 - La vitesse vient des watts, de la pente, de l'air et du roulement, comme sur la route.
 - 60 images par seconde en plein écran sur un MacBook Air M5 : c'est la seule machine testée.
-- **Pas encore de home trainer.** La puissance se règle au clavier ; la liaison Bluetooth est la prochaine étape.
+- Home trainer en Bluetooth : le jeu lit ta puissance et règle le frein selon la pente. Essayé seulement avec un Van Rysel D100 ; les autres modèles à la norme FTMS devraient marcher, sans garantie.
+- Sans home trainer, la puissance se règle au clavier.
 
 ## Les touches
 
 | Touche | Effet |
 |---|---|
-| Haut / Bas | plus ou moins de watts |
+| Haut / Bas | plus ou moins de watts ; avec un home trainer, changer de vitesse |
+| B | avec un home trainer, boîte automatique ou manuelle |
 | C | changer de caméra |
 | N | aller au lieu suivant |
 | P | passer du cycliste à la cycliste |
@@ -34,6 +36,20 @@ Tout ce qu'on voit est fabriqué par le code : le relief, les plantes, les maiso
 | F | plein écran ou fenêtre |
 | Espace | pause |
 | Cmd + Q | quitter |
+
+## Avec un home trainer
+
+1. Ferme les autres applications qui s'en servent : en général, un home trainer ne parle qu'à une seule à la fois.
+2. Lance le jeu et, la première fois, accepte la demande de Bluetooth de macOS.
+3. Pédale : la sortie commence au premier coup de pédale.
+
+**Les vitesses.** Beaucoup de vélos d'intérieur n'ont plus qu'un pignon. Le jeu imite alors 24 vitesses en réglant le frein. La boîte est automatique. Les touches Haut et Bas, ou les boutons + et − d'un Zwift Click, la rendent plus dure ou plus souple, et elle s'en souvient. La touche B passe en manuel.
+
+**La cadence.** Le D100 ne l'envoie pas. Le jeu la déduit de la vitesse de la roue, en comptant 5 m par tour de pédale : un plateau de 34 dents et un pignon de 14. Pour un autre plateau, quitte le jeu, change `Developpement` dans la partie `[Massif]` de `~/Library/Application Support/Epic/Massif/Saved/Config/Mac/GameUserSettings.ini`, puis relance-le.
+
+**Sans vélo sous la main**, un cycliste imaginaire de 160 W fait l'essai à ta place : `open ~/Applications/Massif.app --args -trainer=160`.
+
+Chaque sortie est notée seconde par seconde dans `~/Library/Application Support/Epic/Massif/Saved/trainer.txt`. Ce fichier reste sur le Mac.
 
 ## Fabriquer le jeu
 
@@ -75,9 +91,11 @@ Au tout premier lancement, l'affiche d'accueil peut rester jusqu'à une minute e
 | `Source/Massif/MsfModels`, `MsfMesh`, `MsfSimplify` | les arbres, les fruits, les maisons et les outils de maillage |
 | `Source/Massif/MsfBody`, `MsfPoses`, `MsfPeople` | les personnages, sculptés par le code, et leurs gestes |
 | `Source/Massif/MsfRider`, `MsfPhysics` | le cycliste : watts, physique et caméras |
+| `Source/Massif/MsfTrainer`, `MsfFtms` | la liaison Bluetooth : home trainer et boutons |
+| `Source/Massif/MsfPilot`, `MsfGearbox` | la boîte de vitesses virtuelle, la cadence et le réglage du frein |
 | `Source/Massif/MsfGame` | l'affichage et l'affiche d'accueil |
 | `Source/Massif/MsfClock`, `MsfEcran` | la fluidité : horloge calée sur l'écran, mesure des images vraiment montrées |
-| `Atelier/` | les programmes C++ qui calculent les textures et les nuages |
+| `Atelier/` | les programmes C++ qui calculent les textures et les nuages, et l'essai du home trainer avec des cyclistes simulés |
 | `Scripts/creer_materiaux.py` | les matières d'Unreal |
 
 `Scripts/vues.sh` prend des images du jeu sans y toucher ; celles de cette page viennent de là.
