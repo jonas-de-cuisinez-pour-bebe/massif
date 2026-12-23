@@ -12,6 +12,7 @@ struct FMsfPilot
 	bool bHand = false;            // vrai depuis le premier coup de pedale : le cycliste suit le home trainer
 	bool bWait = false;            // relie, mais personne ne pedale encore : le cycliste se laisse rouler
 	double Watts = 0, Cadence = 0; // ce que le cycliste donne en ce moment
+	bool bPush = false;            // il pedale
 	double Age = 0;                // secondes depuis cette prise en main
 
 	void Start(bool bPlay);

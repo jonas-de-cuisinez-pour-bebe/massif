@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "MsfArret.h"
 #include "MsfPeople.h"
 #include "MsfPilot.h"
 #include "MsfRider.generated.h"
@@ -30,6 +31,8 @@ public:
 	double Progress = 0, Veil = 1, Shown = 0; // Shown : ce que l'affiche montre, attente des dessins comprise
 	FString Doing;
 	FMsfPilot Pilot; // le home trainer
+	arret::Cycliste Stance; // en selle, pied a terre ou entre les deux ; et la position des manivelles
+	bool bPush = false; // quelqu'un pedale
 	const AMsfWorld* GetIsland() const { return Island; }
 
 private:
@@ -37,6 +40,8 @@ private:
 	void Dress();
 	void Ride(double Dt);
 	void Place();
+	void Stand();
+	double Fidget() const;
 	void Film();
 	void Measure(double Real);
 	void Scan(double Real);
@@ -44,8 +49,8 @@ private:
 	void Apply(const TArray<FString>& Set);
 	void Goto(double T);
 	void NextZone();
-	void More() { if (!Pilot.Shift(1)) Target = FMath::Min(Target + 10, 600.0); }
-	void Less() { if (!Pilot.Shift(-1)) Target = FMath::Max(Target - 10, 0.0); }
+	void More();
+	void Less();
 	void Gears() { Pilot.Auto(); }
 	void Pause() { bPaused = !bPaused; }
 	void NextView() { View = (View + 1) % 4; }
@@ -60,14 +65,17 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Bike;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Wheels[2];
-	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Poses; // 32 pour le cycliste, 32 pour la cycliste
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Poses; // celles du cycliste, puis celles de la cycliste
 	UPROPERTY() TObjectPtr<UStaticMesh> Bikes[2];
 	MsfPeople::FStudio Studio;
 	bool bReady = false;
 	double Hold = 0; // temps passe derriere l'affiche une fois l'ile prete
 	int32 Skies = 0;
 	int32 Frames = 0;
-	double Phase = 0, Spin = 0, Lean = 0, Last = 0, FpsTime = 0;
+	double Spin = 0, Lean = 0, Last = 0, FpsTime = 0;
+	double Cruise = 180;                        // au clavier : la puissance a retrouver en repartant
+	TArray<double> DownTilt, PushTilt;          // inclinaison du velo a chaque etape des deux gestes
+	double Idle = 0; int32 Whim = 0;            // a l'arret : temps du petit geste en cours, et lequel
 	int32 FpsCount = 0;
 	int32 Looks = 0; bool bSaddled = false; // demandes de camera du Zwift Click ; deja monte en selle
 

@@ -24,8 +24,12 @@ void FMsfPilot::Start(bool bPlay)
 	GConfig->GetBool(Sec, TEXT("BoiteAutomatique"), Box.automatique, GGameUserSettingsIni);
 	if (bFriend)
 	{
-		GConfig->GetDouble(Sec, TEXT("FreinMasse"), Box.loi.masse, GGameUserSettingsIni);
-		GConfig->GetDouble(Sec, TEXT("FreinFrottement"), Box.loi.frottement, GGameUserSettingsIni);
+		if (GConfig->GetDouble(Sec, TEXT("FreinAirObei"), Box.loi.obei, GGameUserSettingsIni)) // sans lui, la loi gardee vient d'une vieille version qui se trompait
+		{
+			GConfig->GetDouble(Sec, TEXT("FreinMasse"), Box.loi.masse, GGameUserSettingsIni);
+			GConfig->GetDouble(Sec, TEXT("FreinFrottement"), Box.loi.frottement, GGameUserSettingsIni);
+			Box.loi.connue();
+		}
 		if (GConfig->GetDouble(Sec, TEXT("CadencePreferee"), Box.base, GGameUserSettingsIni)) Box.gout = Box.base;
 	}
 	MsfTrainer::Start(Known, Fake);
@@ -42,6 +46,7 @@ void FMsfPilot::Stop()
 	GConfig->SetBool(Sec, TEXT("BoiteAutomatique"), Box.automatique, GGameUserSettingsIni);
 	GConfig->SetDouble(Sec, TEXT("FreinMasse"), Box.loi.masse, GGameUserSettingsIni);
 	GConfig->SetDouble(Sec, TEXT("FreinFrottement"), Box.loi.frottement, GGameUserSettingsIni);
+	GConfig->SetDouble(Sec, TEXT("FreinAirObei"), Box.loi.obei, GGameUserSettingsIni);
 	GConfig->SetDouble(Sec, TEXT("CadencePreferee"), Box.base, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
@@ -72,7 +77,8 @@ void FMsfPilot::Tick(double Dt, double S, double V, bool bPaused)
 	const bool bGuess = Sense.Cadence < 0 && bWheel;
 	Watts = bLive && (!bGuess || Legs.tournent) ? Sense.Watts : 0;
 	Cadence = !bLive ? 0 : bGuess ? Legs.cadence : Sense.Cadence >= 0 ? Sense.Cadence : FMsfPhysics::CadenceFor(Sense.Watts, Slope);
-	if (!bHand && Watts > 15 && Cadence > 20) { bHand = true; Age = 0; }
+	bPush = bLive && (bGuess ? Legs.tournent : Cadence > 15 && (Watts > 5 || Sense.Kmh > 3));
+	if (!bHand && bPush && (Watts > 15 || Sense.Kmh > 3)) { bHand = true; Age = 0; } // des le premier coup de pedale
 	bWait = Sense.State == MsfTrainer::EState::Ready && !bHand && !bKeys;
 	Age += Dt;
 	if (Sense.Shifts != Shifts) { Box.change(Sense.Shifts - Shifts); Shifts = Sense.Shifts; }

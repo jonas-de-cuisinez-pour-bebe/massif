@@ -32,6 +32,8 @@
 #endif
 
 static constexpr int32 PoseCount = 32; // un tour de pedale ; M_Corps fait le chemin entre deux poses
+static constexpr int32 DownCount = 6, PushCount = 6, RestCount = 4; // poser le pied ; s'elancer ; se redresser, respirer, regarder la vue, regarder le guidon
+static constexpr int32 CastCount = PoseCount + DownCount + PushCount + RestCount;
 static constexpr double Lane = 1.6; // on roule a droite
 
 /** Journal et fichier a la fois : l'application finale n'ecrit pas de journal. */
@@ -114,8 +116,8 @@ bool AMsfRider::Load()
 
 void AMsfRider::Dress()
 {
-	if (Poses.Num() < 2 * PoseCount) return;
-	Body->SetStaticMesh(Poses[bWoman ? PoseCount : 0]);
+	if (Poses.Num() < 2 * CastCount) return;
+	Body->SetStaticMesh(Poses[bWoman ? CastCount : 0]);
 	Bike->SetStaticMesh(Bikes[bWoman ? 1 : 0]);
 }
 
@@ -123,7 +125,31 @@ void AMsfRider::Goto(double T)
 {
 	S = FMsfIsland::Get().SAtT(T);
 	V = FMath::Max(V, 6.0);
+	if (Stance.etat != arret::ROULE) Stance.enRoute();
 	Zone.Empty();
+}
+
+/** Sur la ligne : du plat, une ligne droite, la mer a droite. Il attend, pied a terre. */
+void AMsfRider::Stand()
+{
+	S = FMsfIsland::Get().SAtT(1.95);
+	V = 0; Target = 0; Watts = 0; Cadence = 0;
+	Stance.enPlace();
+	Zone.Empty();
+}
+
+void AMsfRider::More()
+{
+	if (Pilot.Shift(1)) return;
+	Target = Target < 5 ? FMath::Max(Cruise, 50.0) : FMath::Min(Target + 10, 600.0); // a l'arret, un seul appui suffit pour repartir
+	Cruise = Target;
+}
+
+void AMsfRider::Less()
+{
+	if (Pilot.Shift(-1)) return;
+	Target = Target < 35 ? 0 : Target - 10;
+	if (Target >= 50) Cruise = Target;
 }
 
 void AMsfRider::NextZone()
@@ -153,6 +179,14 @@ void AMsfRider::BeginPlay()
 	{
 		const corps::Look L = Kit(K == 1);
 		for (int32 I = 0; I < PoseCount; ++I) { const double A = double(I) / PoseCount, B = double((I + 1) % PoseCount) / PoseCount; Studio.Shots.Add({ L, corps::pedalage(L, A), corps::pedalage(L, B), 1.0, corps::DEBOUT, A, B }); }
+		auto Step = [&](const corps::Halte& A, const corps::Halte& B) { Studio.Shots.Add({ L, A.q, B.q, 1.0, corps::DEBOUT, A.tour, B.tour }); };
+		for (int32 I = 0; I < DownCount; ++I) Step(corps::halte(L, double(I) / DownCount), corps::halte(L, double(I + 1) / DownCount));
+		for (int32 I = 0; I < PushCount; ++I) Step(corps::elance(L, double(I) / PushCount), corps::elance(L, double(I + 1) / PushCount));
+		Step(corps::halte(L, 1), corps::halte(L, 2));
+		for (int32 I = 0; I < 3; ++I) Step(corps::halte(L, 2), corps::patiente(L, I));
+		if (K) continue;
+		for (int32 I = 0; I <= DownCount; ++I) DownTilt.Add(corps::halte(L, double(I) / DownCount).penche);
+		for (int32 I = 0; I <= PushCount; ++I) PushTilt.Add(corps::elance(L, double(I) / PushCount).penche);
 	}
 	Goto(0.9);
 	FString Path, Trials;
@@ -202,6 +236,7 @@ void AMsfRider::BeginPlay()
 		GConfig->GetBool(TEXT("Massif"), TEXT("PleinEcran"), bWide, GGameUserSettingsIni);
 		if (FParse::Param(FCommandLine::Get(), TEXT("windowed"))) bWide = false;
 	}
+	if (bPlay || FParse::Param(FCommandLine::Get(), TEXT("depart"))) Stand();
 	Pilot.Start(bPlay);
 	// Pour jouer : une image par rafraichissement de l'ecran. Pour mesurer : le cout reel, sans synchro ni resolution automatique.
 	const bool bRaw = bMeasure && !Minutes && !FParse::Param(FCommandLine::Get(), TEXT("auto"));
@@ -249,8 +284,9 @@ void AMsfRider::Ride(double Dt)
 	// On freine avant une epingle, pas dedans.
 	double Limit = 1e9;
 	for (int32 K = 0; K < 12; ++K) Limit = FMath::Min(Limit, FMath::Sqrt(FMath::Square(FMsfPhysics::CornerLimit(I.Curve(S + K * 4))) + 2 * 3.2 * K * 4));
+	bPush = Pilot.bHand ? Pilot.bPush : !Pilot.bWait && Target > 5;
 	double Moved = 0;
-	for (double Left = Dt; Left > 1e-6; Left -= 0.01)
+	if (Stance.roule()) for (double Left = Dt; Left > 1e-6; Left -= 0.01)
 	{
 		const double H = FMath::Min(Left, 0.01);
 		V = F.Step(V, Watts, I.Grade(S + Moved), H);
@@ -258,30 +294,63 @@ void AMsfRider::Ride(double Dt)
 		Moved += V * H;
 	}
 	const double G = I.Grade(S);
+	{
+		// L'arret, le pied a terre et le depart ont leur propre allure.
+		const double Free = V;
+		V = Stance.pas(Dt, V, bPush || Lap > 0, FMath::Max(Cadence, 40.0), G);
+		if (V != Free) Moved = V * Dt;
+	}
 	S += Moved;
 	if (S > I.Length()) S -= I.Length();
 	if (Lap > 0) S = FMath::Fmod(S + Lap * Dt, I.Length());
 	Ridden += Moved;
 	Climbed += FMath::Max(0.0, G) * Moved;
-	Clock += Dt;
+	if (!Stance.immobile()) Clock += Dt;
 	Cadence = Pilot.bHand ? FMath::FInterpTo(Cadence, Pilot.Cadence, Dt, 4) : FMath::FInterpTo(Cadence, FMsfPhysics::CadenceFor(Watts, G), Dt, 1.2);
-	Phase = FMath::Frac(Phase + Cadence / 60 * Dt);
 	Spin = FMath::Fmod(Spin + Moved / MsfPeople::WheelRadius, UE_DOUBLE_TWO_PI);
 	Lean = FMath::FInterpTo(Lean, FMath::Atan(V * V * I.Curve(S + V * 0.15) / 9.81), Dt, 4);
 	if (Zone != I.ZoneAt(S)) { Zone = I.ZoneAt(S); ZoneAge = 0; }
 	ZoneAge += Dt;
 }
 
+/** A l'arret : il respire, regarde la vue, jette un oeil au guidon. Chaque petit geste part de la meme attitude et y revient. */
+double AMsfRider::Fidget() const
+{
+	auto Ease = [](double A, double B, double X) { return FMath::SmoothStep(A, B, X); };
+	if (Whim == 0) return 0.5 - 0.5 * FMath::Cos(Idle * UE_DOUBLE_TWO_PI / 3.4); // deux respirations
+	return Ease(0.0, 0.9, Idle) * (1 - Ease(2.6, 3.6, Idle)) * (0.94 + 0.06 * FMath::Cos(Idle * 1.9));
+}
+
 void AMsfRider::Place()
 {
 	const FMsfIsland& I = FMsfIsland::Get();
 	FRotator R = I.Dir(S).Rotation();
-	R.Roll = FMath::RadiansToDegrees(Lean) + 0.7 * FMath::Sin(Phase * UE_DOUBLE_TWO_PI);
+	// Quelle silhouette, et ou en est-elle de son geste ? Le velo penche avec elle.
+	const double Turn = Stance.tour * PoseCount;
+	int32 K = FMath::FloorToInt32(Turn) % PoseCount;
+	double Part = FMath::Frac(Turn), Tilt = 0.7 * FMath::Sin(Stance.tour * UE_DOUBLE_TWO_PI) * FMath::Clamp(Stance.allure * 1.5, 0.0, 1.0);
+	auto Along = [&](const TArray<double>& T, int32 From, double G)
+	{
+		const double X = FMath::Clamp(G, 0.0, 1.0) * (T.Num() - 1);
+		const int32 J = FMath::Min(FMath::FloorToInt32(X), T.Num() - 2);
+		K = From + J; Part = X - J; Tilt = FMath::Lerp(T[J], T[J + 1], Part);
+	};
+	if (Stance.etat == arret::POSE_LE_PIED) Along(DownTilt, PoseCount, Stance.geste);
+	else if (Stance.etat == arret::S_ELANCE) Along(PushTilt, PoseCount + DownCount, Stance.geste);
+	else if (Stance.immobile())
+	{
+		constexpr int32 Rest = PoseCount + DownCount + PushCount;
+		const bool bUp = Stance.redresse >= 1;
+		K = bUp ? Rest + 1 + Whim : Rest;
+		Part = bUp ? Fidget() : FMath::SmoothStep(0.0, 1.0, Stance.redresse);
+		Tilt = DownTilt.Last();
+	}
+	R.Roll = FMath::RadiansToDegrees(Lean) + Tilt;
 	SetActorLocationAndRotation((I.At(S) + I.Right(S) * Lane + FVector(0, 0, FMsfIsland::VergeZ(Lane) + 0.005)) * 100, R);
 	for (UStaticMeshComponent* W : Wheels) W->SetRelativeRotation(FQuat(FVector::RightVector, Spin));
-	UStaticMesh* P = Poses[(bWoman ? PoseCount : 0) + FMath::FloorToInt32(Phase * PoseCount) % PoseCount];
+	UStaticMesh* P = Poses[(bWoman ? CastCount : 0) + K];
 	if (Body->GetStaticMesh() != P) Body->SetStaticMesh(P);
-	Body->SetCustomPrimitiveDataFloat(0, float(FMath::Frac(Phase * PoseCount)));
+	Body->SetCustomPrimitiveDataFloat(0, float(Part));
 }
 
 void AMsfRider::Film()
@@ -488,7 +557,9 @@ void AMsfRider::Tour(double Real)
 	if (!bFree) { View = A.Cam; return; }
 	if (A.bBike)
 	{
-		if (A.N.Num() > 8) Phase = A.N[8];
+		if (A.N.Num() > 8) Stance.tour = A.N[8];
+		if (A.N.Num() > 11) { Stance.etat = arret::Etat(int32(A.N[9])); Stance.geste = A.N[10]; Stance.redresse = A.N[11]; Whim = 0; Idle = 0; } // « ... etat geste redresse [petit geste, son temps] »
+		if (A.N.Num() > 13) { Whim = int32(A.N[12]); Idle = A.N[13]; }
 		Lean = 0; Place();
 		const FTransform X = GetActorTransform();
 		FreeA = X.TransformPosition(FVector(A.N[0], A.N[1], A.N[2]) * 100) / 100; FreeB = X.TransformPosition(FVector(A.N[3], A.N[4], A.N[5]) * 100) / 100;
@@ -569,6 +640,12 @@ void AMsfRider::Tick(float Dt)
 	if (Pilot.bHand && !bSaddled) { bSaddled = true; Ridden = Climbed = Clock = 0; } // la sortie commence au premier coup de pedale
 	if (Pilot.Sense.Looks != Looks) { Looks = Pilot.Sense.Looks; NextView(); }
 	if (!bPaused) Ride(FMath::Min(double(Dt), 0.1));
+	if (Stance.etat == arret::PIED_A_TERRE && Stance.redresse >= 1)
+	{
+		Idle += FMath::Min(double(Dt), 0.1);
+		if (Idle > (Whim ? 3.8 : 6.8)) { Idle = 0; Whim = Whim ? 0 : FMath::RandBool() ? 1 : 2; }
+	}
+	else if (!bPaused) Idle = Whim = 0;
 	Island->bFrozen = bPaused;
 	Place();
 	Film();

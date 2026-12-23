@@ -26,28 +26,40 @@ namespace boite
 	inline double relief(double pente) { return 1 + 4 * std::clamp(pente, -0.06, 0.1); }
 
 	struct Frein { double pente = 0, roulement = CRR, air = AIR; };
-	/** Loi du frein. Valeurs de depart mesurees sur un Van Rysel D100 ; les autres s'apprennent en roulant. */
+	/** Loi du frein. Valeurs de depart mesurees sur un Van Rysel D100 ; les autres s'apprennent en roulant.
+	    Certains home trainers, dont celui-ci, ignorent le reglage de l'air et gardent toujours le leur : obei va de 0 (ignore) a 1 (suivi). */
 	struct Loi
 	{
-		double masse = 67.3, frottement = 2.6, raide = 0.06; // raide : pente la plus forte qu'il sait imiter
-		double force(const Frein& f, double v) const { return masse * 9.81 * (f.pente + f.roulement) + 0.5 * f.air * v * v + frottement; }
-		/** f : la commande en vigueur depuis assez longtemps ; reel : la force mesuree. */
+		double masse = 67.3, frottement = 2.6, obei = 0.15, raide = 0.06; // raide : pente la plus forte qu'il sait imiter
+		double flou[3][3] = { { 90, 0, 0 }, { 0, 6, 0 }, { 0, 0, 0.12 } }; // ce qu'on ignore encore de ces trois valeurs (variances)
+		double force(const Frein& f, double v) const { return masse * 9.81 * (f.pente + f.roulement) + 0.5 * (AIR + obei * (f.air - AIR)) * v * v + frottement; }
+		/** f : la commande en vigueur depuis assez longtemps ; reel : la force mesuree. Moindres carres recursifs : ce que la situation ne permet pas de voir
+		    (la masse sur du plat, l'air quand il est normal) ne bouge pas. */
 		void apprend(double dt, const Frein& f, double v, double reel)
 		{
-			const double a = 70 * 9.81 * (f.pente + f.roulement), b = 3, e = (reel - force(f, v)) / (a * a + b * b) * std::min(dt / 6, 1.0);
-			masse = std::clamp(masse + 70 * a * e, 35.0, 140.0);
-			frottement = std::clamp(frottement + 3 * b * e, 0.0, 12.0);
+			const double h[3] = { 9.81 * (f.pente + f.roulement), 1, 0.5 * (f.air - AIR) * v * v };
+			double Ph[3], d = 3.2 / std::clamp(dt, 0.005, 1.0); // bruit de la mesure, en N2, compte une fois par seconde
+			for (int i = 0; i < 3; ++i) Ph[i] = flou[i][0] * h[0] + flou[i][1] * h[1] + flou[i][2] * h[2];
+			for (int i = 0; i < 3; ++i) d += h[i] * Ph[i];
+			const double e = std::clamp(reel - force(f, v), -15.0, 15.0) / d;
+			masse = std::clamp(masse + Ph[0] * e, 35.0, 130.0);
+			frottement = std::clamp(frottement + Ph[1] * e, 0.0, 12.0);
+			obei = std::clamp(obei + Ph[2] * e, 0.0, 1.0);
+			for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) flou[i][j] -= Ph[i] * Ph[j] / d;
+			flou[0][0] += 0.02 * dt; flou[1][1] += 0.002 * dt; flou[2][2] += 0.00004 * dt; // il chauffe, il s'use : on reste a l'ecoute
 		}
+		/** Valeurs retenues d'une sortie precedente : on y croit davantage qu'aux valeurs de depart. */
+		void connue() { flou[0][0] = 16; flou[1][1] = 1; flou[2][2] = 0.02; }
 	};
 
-	/** Traduit la force voulue a la vitesse v en ce que ce frein sait faire. Tout passe par la pente ; la resistance de l'air, que certains
-	    home trainers ignorent, garde sa valeur normale et ne bouge que si la pente est au bout de ses limites. */
+	/** Traduit la force voulue a la vitesse v en ce que ce frein sait faire. Tout passe par la pente ; la resistance de l'air garde sa valeur
+	    normale et ne bouge que si la pente est au bout de ses limites, et si ce home trainer en tient compte. */
 	inline Frein traduit(double force, double v, const Loi& L)
 	{
 		Frein f;
-		const double poids = L.masse * 9.81, u = std::max(v, 3.0), s = (force - L.frottement - 0.5 * f.air * v * v) / poids - CRR;
+		const double poids = L.masse * 9.81, u = std::max(v, 3.0), s = (force - L.frottement - 0.5 * AIR * v * v) / poids - CRR;
 		f.pente = std::clamp(s, 0.0, L.raide);
-		f.air = std::clamp(f.air + 2 * (s - f.pente) * poids / (u * u), 0.0, 2.55);
+		if (L.obei > 0.3) f.air = std::clamp(AIR + 2 * (s - f.pente) * poids / (u * u * L.obei), 0.0, 2.55);
 		return f;
 	}
 
@@ -55,26 +67,31 @@ namespace boite
 	    Et si le volant ralentit autant que le frein le retient, c'est que plus personne ne pousse. */
 	struct Jambes
 	{
+		static constexpr double GRACE = 0.95; // secondes : un creux aussi court n'est pas un arret, on pedale rarement tout rond
 		double developpement = 5.0;  // metres par tour de pedale, sur le vrai pignon
 		double inertie = 15.5;       // kg, mesuree en laissant le volant s'arreter
-		bool tournent = false;
+		bool poussent = false;       // a cet instant, d'apres la roue
+		bool tournent = false;       // la meme chose, creux passes sous silence
 		double cadence = 0;
-		struct { double t, v, w; } vus[4] = {};
+		struct { double t, v, w; } vus[3] = {};
 		int n = 0;
+		double pousse = -99;         // instant de la derniere poussee
 
 		void mesure(double t, double kmh, double watts)
 		{
 			const double v = kmh / 3.6;
-			vus[n++ % 4] = { t, v, watts };
-			if (n < 4) return;
-			const auto& a = vus[n % 4];
-			const double dt = t - a.t, moyen = (vus[0].w + vus[1].w + vus[2].w + vus[3].w) / 4;
+			vus[n++ % 3] = { t, v, watts };
+			if (n < 3) return;
+			const auto& a = vus[n % 3];
+			const double dt = t - a.t, moyen = (vus[0].w + vus[1].w + vus[2].w) / 3;
 			if (dt > 0.2 && dt < 4)
 			{
-				const double pousse = moyen + inertie * (v + a.v) / 2 * (v - a.v) / dt;
-				if (tournent ? pousse < 0.25 * moyen : pousse > 0.6 * moyen) tournent = !tournent;
+				const double p = moyen + inertie * (v + a.v) / 2 * (v - a.v) / dt;
+				if (poussent ? p < 0.25 * moyen : p > 0.6 * moyen) poussent = !poussent;
 			}
-			if (v < 0.6) tournent = false;
+			if (v < 0.6) poussent = false;
+			if (poussent) pousse = t;
+			tournent = poussent || (v >= 0.6 && t - pousse < GRACE);
 			cadence = tournent ? v / developpement * 60 : 0;
 		}
 	};

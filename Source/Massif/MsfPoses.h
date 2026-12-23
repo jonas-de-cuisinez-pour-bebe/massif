@@ -271,6 +271,98 @@ inline Pose pedalage(const Look& l, double t)
 	return q;
 }
 
+/** Du sol vers le velo penche de a degres a droite : le cycliste reste droit pendant que le velo s'incline. */
+inline V3 incline(V3 v, double a) { const double c = std::cos(a * DEG), s = std::sin(a * DEG); return V3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
+inline M3 incline(const M3& m, double a) { M3 q; q.f = incline(m.f, a); q.r = incline(m.r, a); q.u = incline(m.u, a); return q; }
+
+/** Une etape de l'arret ou du depart : la pose, l'inclinaison du velo en degres, et le tour des manivelles (comme pedalage). */
+struct Halte { Pose q; double penche = 0, tour = 0; };
+constexpr double ROUE_LIBRE = 0.75, PRET_A_PARTIR = 2.0 / 3; // pedales a plat, pied gauche devant ; puis pied gauche a deux heures
+constexpr double PENCHE = 8;
+
+/** Le pied droit pose au sol, talon leve de tangage degres : le bout de la chaussure ne bouge pas, la semelle touche la route sans jamais y entrer. */
+inline V3 auSol(const Look& l, double x, double y, double tangage)
+{
+	const double s = l.taille * (l.femme ? 0.96 : 1.06), c = std::cos(tangage * DEG), n = std::sin(tangage * DEG);
+	return V3(x + s * (19 * (1 - c) + 8 * n), y, s * (5 * n + 7.6 * c + std::sqrt(222 * n * n + 1.44 * c * c)));
+}
+
+/** Pied a terre, u de 0 (en selle, pedales a plat) a 1 (debout au-dessus du cadre), puis jusqu'a 2 (redresse, il attend). */
+inline Halte halte(const Look& l, double u)
+{
+	const Prop p = prop(l);
+	const double r = (p.cuisse + p.tibia) / 86.0, k = std::min(1.0, u), z = std::max(0.0, u - 1);
+	auto e = [](double a, double b, double x) { return double(smooth(float(a), float(b), float(x))); };
+	Halte h;
+	h.penche = PENCHE * e(0.22, 0.98, k);
+	h.tour = ROUE_LIBRE + (PRET_A_PARTIR - ROUE_LIBRE) * e(0.55, 1.0, k);
+	Pose& q = h.q;
+	q = pedalage(l, h.tour);
+	const Pose s = pedalage(l, ROUE_LIBRE);
+	const double av = e(0.10, 0.80, k), bas = e(0.38, 1.0, k), attente = e(0, 1, z);
+	// Le bassin se souleve de la selle, avance, puis descend ; il reste droit pendant que le velo se penche dessous.
+	const double talon = l.femme ? 20 : 0, haut = p.hip * 0.985 + (l.femme ? 3.2 : -1.0) + 0.8 * attente, cote = haut * std::sin(PENCHE * DEG) + 0.8;
+	const V3 fin(5.5 * r - 2.0 * attente, cote, haut);
+	V3 b(s.bassin.x + (fin.x - s.bassin.x) * av, s.bassin.y + (fin.y - s.bassin.y) * e(0.22, 0.98, k), s.bassin.z + (fin.z - s.bassin.z) * bas + 2.4 * std::sin(3.14159265 * e(0.05, 0.62, k)));
+	q.bassin = incline(b, h.penche);
+	q.fb = incline(rot(3 * bas, 33 - 20 * av - 5 * attente, 1.6 * (1 - av)), h.penche);
+	q.ft = incline(rot(-1.2 * (1 - av) + 2 * bas, 49 - 19 * e(0.10, 1.0, k) - 11 * attente, 1.0 * (1 - av)), h.penche);
+	q.fh = incline(rot(4 * std::sin(3.14159265 * e(0.15, 0.95, k)) + 6 * attente, 9 + 9 * std::sin(3.14159265 * e(0.10, 0.90, k)) - 5 * attente), h.penche);
+	// Le pied droit quitte la pedale par le talon, descend a cote du velo et se pose.
+	const double f = e(0.08, 0.86, k), g = 1 - f, tg = talon + 16 * (1 - e(0.70, 0.98, k));
+	const V3 a0 = s.cheville[1], a3 = auSol(l, 4.0 * r, cote + p.hanche + 6.5 * r, tg), a1 = a0 + V3(-3, 13, 1.5), a2 = a3 + V3(-9, 2.5, 17);
+	q.cheville[1] = incline(a0 * (g * g * g) + a1 * (3 * g * g * f) + a2 * (3 * g * f * f) + a3 * (f * f * f), h.penche);
+	const double inc = 13 - 9 * std::cos(2 * 3.14159265 * ROUE_LIBRE) + 7 * std::sin(2 * 3.14159265 * ROUE_LIBRE + 2.6);
+	q.fp[1] = incline(pied(2 + 16 * std::sin(3.14159265 * e(0.0, 0.75, k)) + 9 * e(0.3, 1.0, k), inc + (tg - inc) * e(0.10, 0.80, k)), h.penche);
+	q.genou[1] = V3(1, 0.05 + 0.22 * e(0.05, 0.7, k), 0.35 * (1 - e(0.2, 0.9, k)));
+	q.genou[0] = V3(1, -0.05 - 0.10 * av, 0.35);
+	return h;
+}
+
+/** Depart, v de 0 (le pied encore au sol) a 1 (en selle, pied droit en haut) : la jambe gauche pousse, le pied droit rejoint sa pedale.
+    Le velo avance deja pendant que le pied est au sol : le pied recule d'autant (63 v2 cm, comme arret::Cycliste::chemin), il ne glisse pas. */
+inline Halte elance(const Look& l, double v)
+{
+	auto e = [](double a, double b, double x) { return double(smooth(float(a), float(b), float(x))); };
+	const Halte d = halte(l, 1);
+	Halte h;
+	h.penche = PENCHE * (1 - e(0.04, 0.80, v));
+	h.tour = PRET_A_PARTIR + (1 - PRET_A_PARTIR) * v;
+	Pose& q = h.q;
+	q = pedalage(l, h.tour);
+	const Prop p = prop(l);
+	const double r = (p.cuisse + p.tibia) / 86.0, ar = e(0.22, 1.0, v), haut = e(0.0, 0.72, v), pousse = std::sin(3.14159265 * e(0.0, 1.0, v));
+	// Tout se calcule droit, puis suit l'inclinaison du velo.
+	const V3 b0 = incline(d.q.bassin, -PENCHE), b1 = q.bassin;
+	q.bassin = incline(V3(b0.x + (b1.x - b0.x) * ar + 3.0 * pousse, b0.y + (b1.y - b0.y) * e(0.0, 0.85, v), b0.z + (b1.z - b0.z) * haut + 2.8 * std::sin(3.14159265 * e(0.25, 1.0, v))), h.penche);
+	auto vers = [&](const M3& a, const M3& b, double t) { const M3 a0 = incline(a, -PENCHE); return face(mix(a0.f, b.f, t), mix(a0.u, b.u, t)); };
+	auto tangue = [](const M3& m, double a) { const M3 t = rot(0, a); M3 o; o.f = m.at(t.f.x, t.f.y, t.f.z); o.r = m.at(t.r.x, t.r.y, t.r.z); o.u = m.at(t.u.x, t.u.y, t.u.z); return o; };
+	q.fb = incline(tangue(vers(d.q.fb, q.fb, e(0.1, 0.95, v)), 6 * pousse), h.penche);
+	q.ft = incline(tangue(vers(d.q.ft, q.ft, e(0.1, 0.95, v)), 9 * pousse), h.penche);
+	q.fh = incline(vers(d.q.fh, q.fh, v), h.penche);
+	// Le talon se leve, la pointe quitte la route, le pied remonte par l'exterieur jusqu'a la pedale qui arrive en haut.
+	const double talon = l.femme ? 20 : 0, tg = talon + (46 - talon) * e(0.0, 0.34, v), f = e(0.24, 0.90, v);
+	const double cote = incline(d.q.bassin, -PENCHE).y;
+	const V3 sol = auSol(l, 4.0 * r - 63.4 * std::min(v, 0.36) * std::min(v, 0.36), cote + p.hanche + 6.5 * r, tg), ped = q.cheville[1];
+	q.cheville[1] = incline(mix(sol, ped, f) + V3(-7, 5, 3) * std::sin(3.14159265 * f), h.penche);
+	q.fp[1] = incline(face(mix(pied(11, tg).f, q.fp[1].f, e(0.30, 0.92, v)), mix(pied(11, tg).u, q.fp[1].u, e(0.30, 0.92, v))), h.penche);
+	q.genou[1] = V3(1, 0.05 + 0.22 * (1 - e(0.3, 1.0, v)), 0.35 * e(0.1, 0.8, v));
+	q.genou[0] = V3(1, -0.05 - 0.10 * (1 - v), 0.35);
+	return h;
+}
+
+/** A l'arret, ce qu'il fait en attendant, a partir de halte(l, 2) : 0 une grande respiration, 1 il regarde la vue, a droite, 2 il jette un oeil au guidon. */
+inline Halte patiente(const Look& l, int quoi)
+{
+	Halte h = halte(l, 2);
+	Pose& q = h.q;
+	auto tourne = [&](M3& m, double lacet, double tangage, double roulis) { const M3 d = incline(m, -h.penche), t = rot(lacet, tangage, roulis); M3 o; o.f = d.at(t.f.x, t.f.y, t.f.z); o.r = d.at(t.r.x, t.r.y, t.r.z); o.u = d.at(t.u.x, t.u.y, t.u.z); m = incline(o, h.penche); };
+	if (quoi == 0) { tourne(q.ft, 0, -3.2, 0); tourne(q.fh, 0, -2, 0); q.bassin = q.bassin + V3(0.2, 0, 0.3); }
+	if (quoi == 1) { tourne(q.ft, 7, -1, 0); tourne(q.fh, 34, 2, 1.5); q.bassin = q.bassin + V3(-0.6, 0.5, 0.1); }
+	if (quoi == 2) { tourne(q.ft, -2, 3.5, 0); tourne(q.fh, -5, 21, 0); q.bassin = q.bassin + V3(-1.2, -0.4, 0); }
+	return h;
+}
+
 /** Gestes animes : nombre d'images, duree d'un cycle, et aller-retour ou non. */
 struct Anim { int n; double duree; bool miroir; };
 inline Anim anim(Geste g)
