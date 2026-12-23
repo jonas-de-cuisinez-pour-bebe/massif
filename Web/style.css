@@ -1,0 +1,88 @@
+/* Massif. Une unité (--u) vaut un huit-centième de la hauteur de la fenêtre, moins si elle est étroite : tout suit. */
+@font-face { font-family: Caprasimo; src: url(polices/Caprasimo-Regular.ttf) format('truetype'); font-display: block; }
+:root { --creme: #F4E9D5; --cacao: #2B1A12; --orange: #C8450F; --moutarde: #E3A72F; --avocat: #6B7A2A; --petrole: #1F6F78; --terra: #D98A6A; --sable: #F4E3BE; --rouille: #A93A12; --strava: #FC5200; --u: min(.125vh, .0838926vw); --nuit: rgb(43 26 18 / .9); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--sable); color: var(--creme); font-family: Caprasimo, Georgia, serif; -webkit-user-select: none; user-select: none; }
+[hidden] { display: none !important; }
+i, em, b, h2 { font-style: normal; font-weight: 400; }
+button { appearance: none; border: 0; margin: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; outline: none; }
+#toile { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#affiche { position: fixed; left: 0; top: 0; z-index: 3; will-change: transform; }
+#ecran { position: fixed; inset: 0; overflow: hidden; }
+body.cache-souris { cursor: none; }
+
+/* Les textes se posent comme dans la version Unreal : la ligne de base tombe 0,991 fois la taille sous le y donné. */
+.mot { position: absolute; left: calc(var(--x) * var(--u)); top: calc((var(--y) + var(--t) * .1465) * var(--u)); font-size: calc(var(--t) * var(--u)); line-height: 1; white-space: pre; }
+.mot.centre { transform: translateX(-50%); }
+.mot.fin { left: auto; right: calc(var(--x) * var(--u)); }
+.mot.apres { left: calc(100% + var(--x) * var(--u)); }
+.mot.avant { left: auto; right: calc(100% + var(--x) * var(--u)); }
+.moutarde { color: var(--moutarde); } .rouille { color: var(--rouille); } .cacao { color: var(--cacao); } .doux { color: rgb(244 233 213 / .72); } .vif { color: var(--creme); }
+.bandes { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--l) * var(--u)); height: calc(var(--h) * var(--u)); background: linear-gradient(var(--orange) 25%, var(--moutarde) 25% 50%, var(--avocat) 50% 75%, var(--petrole) 75%); }
+.dessin { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--l) * var(--u)); height: calc(var(--h) * var(--u)); }
+
+/* --- En roulant */
+.route { position: absolute; inset: 0; }
+.carte { position: absolute; background: var(--nuit); border-radius: calc(16 * var(--u)); contain: layout paint; }
+.puissance { left: calc(22 * var(--u)); top: calc(22 * var(--u)); width: calc(236 * var(--u)); height: calc(150 * var(--u)); }
+.profil { left: 50%; margin-left: calc(-200 * var(--u)); top: calc(22 * var(--u)); width: calc(400 * var(--u)); height: calc(92 * var(--u)); }
+.ile { right: calc(22 * var(--u)); top: calc(22 * var(--u)); width: calc(186 * var(--u)); height: calc(226 * var(--u)); }
+.pastilles { position: absolute; left: calc(22 * var(--u)); top: calc(180 * var(--u)); display: flex; flex-direction: column; align-items: flex-start; gap: calc(8 * var(--u)); }
+.pastille { position: relative; min-width: calc(236 * var(--u)); height: calc(30 * var(--u)); padding: 0 calc(16 * var(--u)) 0 calc(30 * var(--u)); border-radius: calc(15 * var(--u)); background: var(--nuit); color: var(--creme); font-size: calc(13 * var(--u)); line-height: calc(28 * var(--u)); text-align: left; white-space: pre; }
+.pastille:disabled { cursor: inherit; }
+.pastille:not(:disabled) { box-shadow: 0 0 0 calc(2 * var(--u)) var(--moutarde); }
+.pastille:not(:disabled):hover { background: var(--orange); }
+.pastille i { position: absolute; left: calc(12 * var(--u)); top: calc(10 * var(--u)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; background: var(--moutarde); }
+.pastille i.bien { background: #93A745; } .pastille i.mal { background: var(--terra); } .pastille i.attend { animation: pouls 1.571s ease-in-out infinite; }
+@keyframes pouls { 50% { opacity: .1; } }
+.lieu { position: absolute; left: calc(34 * var(--u)); top: calc(100vh - 142.1 * var(--u)); opacity: 0; }
+.lieu span { display: block; font-size: calc(54 * var(--u)); line-height: 1; white-space: pre; text-shadow: calc(2.5 * var(--u)) calc(2.5 * var(--u)) 0 rgb(43 26 18 / .65); }
+.lieu .bandes { position: static; display: block; width: 100%; height: calc(10 * var(--u)); margin-top: calc(12.1 * var(--u)); }
+.touches { position: absolute; left: 50%; bottom: calc(16 * var(--u)); transform: translateX(-50%); height: calc(28 * var(--u)); padding: 0 calc(22 * var(--u)); border-radius: calc(14 * var(--u)); background: rgb(43 26 18 / .75); font-size: calc(13 * var(--u)); line-height: calc(25 * var(--u)); white-space: pre; }
+.pause { position: absolute; left: 50%; top: calc(42vh + 8.8 * var(--u)); transform: translateX(-50%); font-size: calc(60 * var(--u)); line-height: 1; }
+.invite { position: absolute; left: 50%; top: calc(130 * var(--u)); transform: translateX(-50%); height: calc(80 * var(--u)); padding: calc(13.3 * var(--u)) calc(30 * var(--u)) 0; border-radius: calc(20 * var(--u)); background: var(--nuit); }
+.invite span { display: block; font-size: calc(36 * var(--u)); line-height: 1; white-space: pre; animation: appel 2.417s ease-in-out infinite; }
+.invite.geste { cursor: pointer; box-shadow: 0 0 0 calc(2.5 * var(--u)) var(--moutarde); } .invite.geste:hover { background: var(--orange); }
+.invite .bandes { left: calc(30 * var(--u)); right: calc(30 * var(--u)); top: calc(60 * var(--u)); width: auto; height: calc(8 * var(--u)); }
+@keyframes appel { 50% { opacity: .76; } }
+
+/* --- Les boutons, au clavier comme à la souris */
+.bouton { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--l) * var(--u)); height: calc(var(--h) * var(--u)); border-radius: 999px; background: #E6CFA0; color: var(--cacao); font-size: calc(var(--t) * var(--u)); line-height: calc((var(--h) - 1.5) * var(--u)); white-space: pre; }
+.bouton.nuit { background: #4A372C; color: var(--creme); }
+.bouton.voir { color: var(--strava); }
+.bouton.choisi { background: var(--orange); color: var(--creme); box-shadow: 0 0 0 calc(3.5 * var(--u)) var(--cacao); }
+.bouton.nuit.choisi { box-shadow: 0 0 0 calc(3.5 * var(--u)) var(--moutarde); }
+.bouton.relier { background: var(--strava); color: #fff; }
+
+.question { position: absolute; right: calc(22 * var(--u)); top: calc(262 * var(--u)); width: calc(330 * var(--u)); height: calc(var(--h, 282) * var(--u)); border-radius: calc(18 * var(--u)); background: rgb(43 26 18 / .94); transform: translateX(calc(100% + 62 * var(--u))); visibility: hidden; transition: transform .22s ease-in-out, visibility 0s .22s; }
+.question.la { transform: none; visibility: visible; transition: transform .22s ease-in-out; }
+
+/* --- Le bilan et la page Strava : une affiche de sable qui descend comme un rideau */
+.feuille { --dy: max(0px, (100vh - 800 * var(--u)) / 2); position: absolute; left: 0; top: 0; width: 100vw; height: 109vh; overflow: hidden; visibility: hidden; background: var(--sable); color: var(--cacao); will-change: transform; }
+.feuille .doux { color: rgb(43 26 18 / .74); }
+.scene { position: absolute; left: 50%; top: var(--dy); width: calc(1180 * var(--u)); height: calc(800 * var(--u)); margin-left: calc(-590 * var(--u)); }
+.soleil { position: absolute; left: calc(-96 * var(--u)); top: calc(44 * var(--u)); width: calc(572 * var(--u)); height: calc(572 * var(--u)); }
+.vague { position: absolute; left: 0; bottom: 0; top: calc(var(--dy) + (694 + 24 * var(--n)) * var(--u)); width: calc(100% + 194.78 * var(--u)); animation: vague 10.472s linear infinite; animation-delay: calc(var(--n) * -2.833s); }
+@keyframes vague { to { transform: translateX(calc(-194.78 * var(--u))); } }
+.tirage { position: absolute; left: calc((var(--x) - var(--l) / 2) * var(--u)); top: calc((var(--y) - var(--h) / 2) * var(--u)); width: calc(var(--l) * var(--u)); height: calc(var(--h) * var(--u)); transform: rotate(calc(var(--angle) * 1deg)); background: var(--creme); box-shadow: calc(4 * var(--u)) calc(6 * var(--u)) 0 rgb(43 26 18 / .3); }
+.tirage.grand { border-radius: calc(3 * var(--u)); box-shadow: calc(7 * var(--u)) calc(10 * var(--u)) 0 rgb(43 26 18 / .28); }
+.tirage img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: calc(3 * var(--u)); }
+.tirage.petit { padding: calc(5.5 * var(--u)) calc(5 * var(--u)); } .tirage.petit img { border-radius: calc(2 * var(--u)); }
+.droit { position: absolute; inset: 0; transform: rotate(3deg); }
+.pale { opacity: .25; }
+.barre { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--l) * var(--u)); height: calc(var(--h) * var(--u)); } .barre .bandes { left: 0; top: 0; width: 0; }
+.recit { position: absolute; left: calc(486 * var(--u)); top: calc(44 * var(--u)); width: calc(660 * var(--u)); }
+.releve { left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--l) * var(--u)); height: calc(var(--h) * var(--u)); background: var(--cacao); }
+.aide { position: absolute; left: 50%; top: calc(763.2 * var(--u)); transform: translateX(-50%); color: var(--creme); font-size: calc(15 * var(--u)); line-height: 1; white-space: pre; }
+.texte { position: absolute; left: 0; top: calc(96 * var(--u)); width: 100%; }
+.texte p { margin: 0 0 calc(var(--apres) * var(--u)); font-size: calc(var(--t) * var(--u)); line-height: 1.34; white-space: pre-line; }
+.texte h2 { margin: 0; color: var(--rouille); font-size: calc(28 * var(--u)); line-height: calc(41 * var(--u)); }
+.pas { position: relative; padding-left: calc(54 * var(--u)); margin-bottom: calc(12 * var(--u)); }
+.pas b { position: absolute; left: 0; top: calc(-2 * var(--u)); width: calc(38 * var(--u)); height: calc(38 * var(--u)); border-radius: 50%; background: var(--rouille); color: var(--creme); font-size: calc(21 * var(--u)); line-height: calc(36 * var(--u)); text-align: center; }
+.pas.fait b { background: var(--avocat); }
+.pas em { display: block; margin-top: calc(1 * var(--u)); color: var(--rouille); font-size: calc(18 * var(--u)); line-height: calc(26 * var(--u)); } .pas.fait em { color: #56631F; }
+.message { min-height: calc(170 * var(--u)); margin-bottom: calc(18 * var(--u)); padding: calc(14 * var(--u)) calc(20 * var(--u)); border-radius: calc(16 * var(--u)); background: var(--creme); }
+.copie { padding-left: calc(54 * var(--u)); -webkit-user-select: text; user-select: text; cursor: text; }
+.attente { display: block; position: static; height: calc(10 * var(--u)); margin-top: calc(14 * var(--u)); animation: attente 4.488s ease-in-out infinite; }
+@keyframes attente { 0%, 100% { width: 0; } 50% { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .vague, .pastille i, .invite span { animation: none; } }

@@ -1,12 +1,17 @@
 // Ouvre un Chrome invisible, à part de celui de tous les jours, et le pilote. Rien à installer : Node 22 ou plus récent.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-export async function ouvre(url, { l = 1470, h = 860, ratio = 1, options = [] } = {}) {
+/** CARTE=fausse : la vraie page sans carte graphique (fausse-carte.js) ; CARTE=fausse-seule : la même, sans dessins groupés, comme Firefox ; CARTE=seule : la vraie carte, sans dessins groupés. */
+const CARTES = { fausse: ['', 1], 'fausse-seule': ['window.sansGroupe=true;', 1], seule: ["{const g=WebGL2RenderingContext.prototype.getExtension; WebGL2RenderingContext.prototype.getExtension=function(n){return n==='WEBGL_multi_draw'?null:g.call(this,n)}}", 0] };
+function carte(nom = process.env.CARTE) { if (!nom) return ''; const [avant, faux] = CARTES[nom]; return avant + (faux ? readFileSync(new URL('./fausse-carte.js', import.meta.url), 'utf8') : ''); }
+
+export async function ouvre(url, { l = 1470, h = 860, ratio = 1, options = [], avant = carte() } = {}) {
   const profil = mkdtempSync(join(tmpdir(), 'massif-chrome-'));
+  if (!process.env.ECONOMIE) writeFileSync(join(profil, 'Local State'), JSON.stringify({ performance_tuning: { battery_saver_mode: { state: 0 } } })); // sous 20 % de batterie, Chrome limite sinon toutes les pages à 30 images par seconde
   const p = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profil}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist',
     '--hide-scrollbars', '--mute-audio', `--window-size=${l},${h}`, `--force-device-scale-factor=${ratio}`, ...options, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const port = await new Promise((ok, non) => { let s = ''; p.stderr.on('data', d => { s += d; const m = s.match(/DevTools listening on ws:\/\/[^:]+:(\d+)/); if (m) ok(m[1]); }); p.on('exit', () => non(Error('Chrome est sorti : ' + s.slice(-400)))); });
@@ -19,6 +24,7 @@ export async function ouvre(url, { l = 1470, h = 860, ratio = 1, options = [] } 
   const envoie = (method, params = {}, delai = 15000) => new Promise((ok, non) => { const id = ++n, h = setTimeout(() => { attente.delete(id); non(Error(`Chrome ne répond pas : ${method}`)); }, delai), fini = f => x => { clearTimeout(h); f(x); }; attente.set(id, [fini(ok), fini(non)]); ws.send(JSON.stringify({ id, method, params })); });
   await envoie('Runtime.enable'); await envoie('Page.enable');
   await envoie('Emulation.setDeviceMetricsOverride', { width: l, height: h, deviceScaleFactor: ratio, mobile: false });
+  if (avant) await envoie('Page.addScriptToEvaluateOnNewDocument', { source: avant });
   await envoie('Page.navigate', { url });
   const mort = () => { try { p.kill('SIGKILL'); } catch {} }; process.on('exit', mort); for (const x of ['SIGINT', 'SIGTERM', 'SIGALRM']) process.on(x, () => { mort(); process.exit(1); });
   const page = {

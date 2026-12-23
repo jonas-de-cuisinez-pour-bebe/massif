@@ -5,6 +5,7 @@ import {
   LessEqualCompare, NoColorSpace, SRGBColorSpace, LinearSRGBColorSpace, NoBlending, CustomBlending, OneFactor, AddEquation, DoubleSide,
 } from '../../vendor/three.module.min.js';
 import { U, SOLEIL, CASCADES, TETE } from './commun.js';
+import { Lot } from './lot.js';
 import { tourne } from '../outils.js';
 
 /** Part de chaque étage de l'éclat, du plus serré au plus large. */
@@ -91,10 +92,10 @@ export async function image(tampon, nom, anisotropie) {
 }
 
 export class Rendu {
-  constructor(toile, { souple = true } = {}) {
+  constructor(toile) {
     const r = this.r = new WebGLRenderer({ canvas: toile, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     r.autoClear = false; r.info.autoReset = false; r.outputColorSpace = LinearSRGBColorSpace; r.setPixelRatio(1); r.debug.checkShaderErrors = true;
-    this.gl = r.getContext(); this.souple = souple; this.groupe = !!r.extensions.get('WEBGL_multi_draw');
+    this.gl = r.getContext(); this.groupe = Lot.groupe = !!r.extensions.get('WEBGL_multi_draw');
     this.scene = new Scene(); this.scene.matrixWorldAutoUpdate = false; this.oeil = new Oeil();
     this.ombres = [new Ombre(0, 11, 2048, 4), new Ombre(1, 40, 2048, 26), new Ombre(2, 130, 2048, 100)];
     this.ombres.forEach((o, i) => { U['ombre' + i].value = o.cible.depthTexture; });
@@ -111,6 +112,7 @@ export class Rendu {
   }
   regle(finesse) {
     this.finesse = Math.min(finesse, this.ratio);
+    if (this.somme) return; // une photo se tire : finPhoto() remettra l'image à la taille de l'écran
     const k = this.finesse, w = Math.max(2, Math.round(this.l * k / 2) * 2), h = Math.max(2, Math.round(this.h * k / 2) * 2);
     this.cible = this.redimensionne(this.cible, w, h); U.taille.value.set(w, h);
   }
@@ -151,6 +153,8 @@ void main(){vec3 c=texture(t,vU).rgb; c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
  c=film(c); c=mix(c*12.92,1.055*pow(max(c,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,c));
  c+=(alea(gl_FragCoord.xy)+alea(gl_FragCoord.xy+71.7)-1.)*.011; s=vec4(c*sombre,1.);}`, { t: v(null), eclat: v(null), graine: v(0), brut: v(0), sombre: v(1), taille: U.taille });
   }
+  /** Attend que la carte graphique ait vraiment fini : pour mesurer, jamais en temps normal. */
+  attend() { const gl = this.gl; this.r.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.point ??= new Uint8Array(4)); }
   passe(m, cible) { this.ecran.material = m; this.r.setRenderTarget(cible); this.r.render(this.passes, this.plat); }
 
   /** Le ciel, pris une fois pour toutes : ce qu'il éclaire (neuf nombres par couleur) et ce qui s'y reflète. */
@@ -173,6 +177,28 @@ void main(){vec3 c=texture(t,vU).rgb; c=c/max(1.-max(c.r,max(c.g,c.b)),.002);
     U.sh.value.forEach((s, q) => s.set(...L[q].map(x => x * K[q] * E[q] * 4 * Math.PI / total)));
     U.rayons.value.copy(avant); U.reflets.value = c.texture; this.r.setRenderTarget(null);
   }
+
+  // ---------------------------------------------------------------- Photos
+  /** Une photo : plusieurs images décalées d'une fraction de point, additionnées. */
+  debutPhoto(l, h) {
+    const f = { format: RGBAFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, generateMipmaps: false };
+    this.somme ??= new WebGLRenderTarget(l, h, f); this.tirage ??= new WebGLRenderTarget(l, h, { ...f, type: UnsignedByteType });
+    this.redimensionne(this.cible, l, h); U.taille.value.set(l, h); this.r.setRenderTarget(this.somme); this.r.clear(true, false, false);
+  }
+  posePhoto(k, n) {
+    const P = this.oeil.camera.projectionMatrix.elements, { width, height } = this.cible, suite = b => { let r = 0, f = 1; for (let i = k + 1; i; i = Math.floor(i / b)) r += (f /= b) * (i % b); return r - .5; };
+    P[8] = 2 * suite(2) / width; P[9] = 2 * suite(3) / height;
+    Object.assign(this.fin, { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendEquation: AddEquation });
+    this.dessine({ refait: () => k === 0, vers: this.somme, sombre: 1 / n }); this.fin.blending = NoBlending; P[8] = P[9] = 0;
+  }
+  /** La photo, sur une toile. */
+  developpe() {
+    const { width: l, height: h } = this.somme, o = new Uint8Array(l * h * 4), t = document.createElement('canvas');
+    this.copie ??= this.matiere('uniform sampler2D t; void main(){s=vec4(texture(t,vec2(vU.x,1.-vU.y)).rgb,1.);}', { t: { value: null } });
+    this.copie.uniforms.t.value = this.somme.texture; this.passe(this.copie, this.tirage); this.r.readRenderTargetPixels(this.tirage, 0, 0, l, h, o);
+    t.width = l; t.height = h; t.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(o.buffer), l, h), 0, 0); return t;
+  }
+  finPhoto() { this.somme?.dispose(); this.tirage?.dispose(); this.somme = this.tirage = null; this.regle(this.finesse); }
 
   /** Une image. refait(i) : faut-il redessiner la carte d'ombre i ? brut : la lumière telle quelle, pour les mesures (2 : avec l'éclat). */
   dessine({ refait = () => true, vers = null, cible = this.cible, brut = false, sombre = 1 } = {}) {

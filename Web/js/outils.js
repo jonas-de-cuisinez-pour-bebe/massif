@@ -8,6 +8,8 @@ export function versBut(x, but, dt, vitesse) {
   const d = but - x;
   return d * d < 1e-8 ? but : x + d * borne(dt * vitesse, 0, 1);
 }
+/** L'heure du jeu, en secondes. Un essai peut l'avancer, pour jouer une longue sortie en une minute. */
+export const horloge = { avance: 0, t: () => performance.now() / 1000 + horloge.avance };
 export const DEG = 180 / Math.PI, TOUR = Math.PI * 2;
 
 // --- Vecteurs [x, y, z] : x vers l'est, y vers le sud, z vers le haut, comme dans le jeu d'origine

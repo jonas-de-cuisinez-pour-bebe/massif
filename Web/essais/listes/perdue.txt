@@ -1,0 +1,19 @@
+# Onglet fermé en route : la sortie est retrouvée ; on la reprend, on la finit, puis plus rien n'est proposé
+0.1 touche Up
+0.2 accelere 300
+0.4 js JSON.stringify([massif.moi.roule|0, massif.journal.points.length, massif.moi.chrono|0])
+0.5 recharge
+1.9 photo p01_retrouvee
+2.0 js JSON.stringify([massif.fin.page, massif.fin.boutons, massif.retrouvee?.fraiche])
+2.2 touche Enter
+2.6 js JSON.stringify([massif.moi.roule|0, massif.journal.points.length, massif.moi.chrono|0, massif.moi.S|0])
+2.8 photo p02_reprise
+3.0 accelere 60
+3.2 touche Escape
+3.5 touche Enter
+6.4 photo p03_bilan
+6.6 js (()=>{const P=massif.journal.points; let mal=0; for(let i=1;i<P.length;++i) if(P[i].dist<P[i-1].dist||P[i].t<=P[i-1].t) ++mal; return JSON.stringify([P.length, 'en désordre', mal, 'reprises', P.filter(p=>p.reprise).length])})()
+6.8 js massif.fin.telecharge()
+8 recharge
+9.2 js JSON.stringify([massif.fin.page, massif.fin.boutons, !!massif.retrouvee])
+9.4 fin

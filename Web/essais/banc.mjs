@@ -74,7 +74,7 @@ let texte;
   [b.km, b.roule, b.monte, b.watts, b.pointe, b.kmh, b.kmhMax, b.kcal, b.haut, J.points.length, J.vrai, J.t].forEach(dit);
   texte = seance.tcx(J, 1766518331.25);
   // Gardée puis relue : la sortie survit à un onglet fermé.
-  const K = seance.Journal.relit(JSON.parse(JSON.stringify(J.range()))), q = K.bilan();
+  const K = seance.Journal.relit(JSON.parse(JSON.stringify({ ...J, points: J.tranche(0) }))), q = K.bilan();
   if (Math.abs(q.km - b.km) > 1e-3 || Math.abs(q.pointe - b.pointe) > 1e-2 || K.points.length !== J.points.length) { console.log('FAUX sortie relue'); fautes++; }
 }
 compare('seance', 1e-9);

@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, Sphere, Vector3 } from '../vendor/three.module.min.js';
 import { Ile, talus } from './ile.js';
 import { triangles } from './paquet.js';
-import { Lot, Exemplaires, placeEtNormale } from './rendu/lot.js';
+import { Lot, Exemplaires, Salve, UnParUn, placeEtNormale } from './rendu/lot.js';
 import { Matieres } from './rendu/matieres.js';
 import { image, ombreDuRelief } from './rendu/rendu.js';
 import { U } from './rendu/commun.js';
@@ -15,17 +15,8 @@ const a4 = (v, k, type = false) => new BufferAttribute(v, k, type);
 
 /** Un grand morceau de terrain ou de mer, découpé en dalles : on ne dessine que celles qu'on voit. */
 class Dalles {
-  constructor(geometrie, matiere, dalles, ordre) {
-    this.dalles = dalles; geometrie.boundingSphere = new Sphere(new Vector3(), 1e6);
-    const m = this.maillage = new Mesh(geometrie, matiere), n = dalles.length;
-    m.isBatchedMesh = true; m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.renderOrder = ordre;
-    m._multiDrawStarts = new Int32Array(n); m._multiDrawCounts = new Int32Array(n); m._multiDrawInstances = null; m._multiDrawCount = 0; m._matricesTexture = m._indirectTexture = m._colorsTexture = null; m.colorTexture = null;
-  }
-  choisit(oeil) {
-    const m = this.maillage; let n = 0;
-    for (const d of this.dalles) if (oeil.voit(d.x, d.y, d.z, d.r)) { m._multiDrawStarts[n] = d.i * 4; m._multiDrawCounts[n++] = d.n; }
-    m._multiDrawCount = n; m.visible = n > 0;
-  }
+  constructor(geometrie, matiere, dalles, ordre) { this.dalles = dalles; geometrie.boundingSphere = new Sphere(new Vector3(), 1e6); this.maillage = new (Lot.groupe ? Salve : UnParUn)(geometrie, matiere, dalles.length); this.maillage.renderOrder = ordre; }
+  choisit(oeil) { const m = this.maillage; m.vide(); for (const d of this.dalles) if (oeil.voit(d.x, d.y, d.z, d.r)) m.ajoute(d.i, d.n); }
 }
 const boite = () => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; return { b, met(x, y, z) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.min(b[2], z); b[3] = Math.max(b[3], x); b[4] = Math.max(b[4], y); b[5] = Math.max(b[5], z); }, boule: () => ({ x: (b[0] + b[3]) / 2, y: (b[1] + b[4]) / 2, z: (b[2] + b[5]) / 2, r: Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2 }) }; };
 

@@ -1,0 +1,22 @@
+# Cycliste imaginaire, sans l'île : départ, montée, question, fin, bilan, page Strava, à la main, retour, reprise
+0.2 photo t01_attente
+0.4 accelere 11
+0.6 photo t02_route
+0.8 accelere 400
+1.0 photo t03_monte
+1.2 touche Escape
+1.6 touche Enter
+5.0 photo t04_bilan
+5.2 touche Enter
+5.6 photo t05_strava
+5.8 touche Right
+6.1 touche Enter
+6.6 photo t06_main
+6.8 touche Right
+7.1 touche Enter
+8.8 js massif.fin.dit
+9.0 touche Escape
+9.3 touche Escape
+9.6 touche Escape
+10.8 photo t07_reprise
+11 fin

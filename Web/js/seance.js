@@ -51,11 +51,13 @@ export class Journal {
     }
     return b;
   }
-  /** De quoi garder la sortie si l'onglet se ferme, et la reprendre. */
-  range() { const { points, t, roule, travail, vmax, vrai } = this; return { points: points.map(p => [p.t, p.reprise ? 1 : 0, ...CHAMPS.map(c => +p[c].toFixed(3))]), t, roule, travail, vmax, vrai }; }
+  /** Des points en abrégé, de quoi garder la sortie si l'onglet se ferme. */
+  tranche(a, b) { return this.points.slice(a, b).map(p => [+p.t.toFixed(3), p.reprise ? 1 : 0, ...CHAMPS.map(c => +p[c].toFixed(3))]); }
+  /** Et la reprendre. */
   static relit(o) {
     const j = Object.assign(new Journal(), { t: o.t, roule: o.roule, travail: o.travail, vmax: o.vmax, vrai: o.vrai });
     j.points = o.points.map(l => { const p = { t: l[0], reprise: !!l[1] }; CHAMPS.forEach((c, k) => { p[c] = l[k + 2]; }); return p; });
+    j.avant = j.points.length ? j.points[j.points.length - 1].dist : 0;
     return j;
   }
 }
@@ -65,8 +67,12 @@ export function heure(t) {
   const s = Math.floor(t), ms = borne(Math.floor((t - s) * 1000), 0, 999);
   return new Date(s * 1000).toISOString().slice(0, 19) + '.' + String(ms).padStart(3, '0') + 'Z';
 }
-/** Massif n'existe pas : l'île est posée en pleine mer, dans l'océan Indien, loin de toute route et de tout segment. */
-export const LATITUDE = -20.75, LONGITUDE = 56.5;
+/** Massif n'existe pas. Sa trace est posée sur Swains, un atoll du Pacifique de la même taille et presque de la même forme, sans habitants ni route : toute la boucle y passe entre la mer et le lagon.
+ *  LATITUDE, LONGITUDE : le milieu de l'île du jeu. TOURNE : de combien elle tourne vers la gauche, en degrés. */
+export const LATITUDE = -11.055113, LONGITUDE = -171.079174, TOURNE = 168.69;
+const A = TOURNE * 3.14159265358979 / 180, COS = Math.cos(A), SIN = Math.sin(A);
+/** x vers l'est et y vers le sud, en mètres dans le jeu ; rend [latitude, longitude]. */
+export const gps = (x, y) => [LATITUDE + (x * SIN - y * COS) / 110614, LONGITUDE + (x * COS + y * SIN) / 109267];
 /** Comme printf : un demi exact va vers le chiffre pair. */
 const fixe = (v, d) => { const x = v * 10 ** d, f = Math.floor(x); return x - f === 0.5 && f % 2 === 0 ? (f / 10 ** d).toFixed(d) : v.toFixed(d); };
 const rond = x => x < 0 ? -Math.floor(-x + 0.5) : Math.floor(x + 0.5);
@@ -79,7 +85,8 @@ export function tcx(j, depart) {
   let ouvert = false;
   for (const p of j.points) {
     if (p.reprise || !ouvert) { if (ouvert) o.push('    </Track>\n'); o.push('    <Track>\n'); ouvert = true; }
-    o.push(`     <Trackpoint><Time>${heure(depart + p.t)}</Time><Position><LatitudeDegrees>${fixe(LATITUDE - p.y / 110574, 7)}</LatitudeDegrees><LongitudeDegrees>${(LONGITUDE + p.x / (111320 * Math.cos(LATITUDE * 3.14159265358979 / 180))).toFixed(7)}</LongitudeDegrees></Position><AltitudeMeters>${fixe(p.alt, 2)}</AltitudeMeters><DistanceMeters>${fixe(p.dist, 2)}</DistanceMeters>`);
+    const [la, lo] = gps(p.x, p.y);
+    o.push(`     <Trackpoint><Time>${heure(depart + p.t)}</Time><Position><LatitudeDegrees>${la.toFixed(7)}</LatitudeDegrees><LongitudeDegrees>${lo.toFixed(7)}</LongitudeDegrees></Position><AltitudeMeters>${fixe(p.alt, 2)}</AltitudeMeters><DistanceMeters>${fixe(p.dist, 2)}</DistanceMeters>`);
     if (p.cadence >= 0) o.push(`<Cadence>${borne(rond(p.cadence), 0, 254)}</Cadence>`);
     o.push(`<Extensions><ns3:TPX><ns3:Speed>${fixe(p.v, 3)}</ns3:Speed><ns3:Watts>${Math.max(0, rond(p.watts))}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>\n`);
   }

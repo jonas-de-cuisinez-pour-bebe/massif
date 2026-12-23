@@ -23,9 +23,9 @@ async function degonfle(b) {
 }
 export const paquet = async (nom, dit = () => {}) => deballe(await degonfle(await prend(nom + '.bin.gz', dit)));
 
-/** Tout ce qu'il faut pour partir. premier : 'lui' ou 'elle', le cycliste choisi ; l'autre viendra pendant la sortie. dit(part de 0 à 1). */
+/** Tout ce qu'il faut pour partir. premier : 'lui' ou 'elle', le cycliste choisi ; l'autre viendra pendant la sortie. dit(part de 0 à 1, octets reçus, octets en tout). */
 export async function charge(premier, dit) {
-  const recu = {}, attendu = {}, suivi = n => (a, b) => { recu[n] = a; attendu[n] = b; let r = 0, t = 0; for (const k in attendu) { r += recu[k]; t += attendu[k]; } dit(Math.min(1, r / t)); };
+  const recu = {}, attendu = {}, suivi = n => (a, b) => { recu[n] = a; attendu[n] = b; let r = 0, t = 0; for (const k in attendu) { r += recu[k]; t += attendu[k]; } dit(Math.min(1, r / t), r, t); };
   const P = ['ile', 'objets', 'plantes', 'habitants', premier];
   for (const p of P) { attendu[p] = TAILLES[p + '.bin.gz'] * 1e6; recu[p] = 0; }
   for (const m of MATIERES) { attendu[m] = 0.45e6; recu[m] = 0; }

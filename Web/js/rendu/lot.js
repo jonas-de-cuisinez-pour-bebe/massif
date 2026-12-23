@@ -1,7 +1,7 @@
 // Un lot : beaucoup de formes de la même matière, dans un seul tampon, dessinées en un appel par vue (l'image, puis chaque carte d'ombre).
-import { BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, NearestFilter, RGBAFormat, RGFormat, Sphere, Vector3 } from '../../vendor/three.module.min.js';
+import { BufferAttribute, BufferGeometry, DataTexture, FloatType, InstancedBufferGeometry, Mesh, Object3D, NearestFilter, RGBAFormat, RGFormat, Sphere, Vector3 } from '../../vendor/three.module.min.js';
 
-export const VUES = 4, TIRS = 256; // l’image et trois cartes d’ombre ; au plus 256 formes différentes dans chacune
+export const VUES = 4, TIRS = 256; // l'image et trois cartes d'ombre ; au plus 256 formes différentes dans chacune
 const LARGE = 1024;
 
 const pixels = (v, large, haut, format, type = FloatType) => { const t = new DataTexture(v, large, haut, format, type); t.magFilter = t.minFilter = NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
@@ -20,7 +20,33 @@ export function placeEtNormale(p, n) {
   return new BufferAttribute(r, 4);
 }
 
+const fixe = m => { m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; return m; };
+/** Tous les tirs d'une vue en un seul appel. */
+export class Salve extends Mesh {
+  constructor(g, matiere, max = TIRS) {
+    super(g, matiere); fixe(this); this.isBatchedMesh = true; this._matricesTexture = this._indirectTexture = this._colorsTexture = null; this.colorTexture = null;
+    this._multiDrawStarts = new Int32Array(max); this._multiDrawCounts = new Int32Array(max); this._multiDrawInstances = new Int32Array(max); this.vide();
+  }
+  vide() { this._multiDrawCount = 0; this.visible = false; }
+  get tirs() { return this._multiDrawCount; }
+  ajoute(debut, nombre, exemplaires = 1) { const i = this._multiDrawCount++; this._multiDrawStarts[i] = debut * 4; this._multiDrawCounts[i] = nombre; this._multiDrawInstances[i] = exemplaires; this.visible = true; }
+}
+/** Pour un navigateur qui ne sait pas grouper (Firefox) : un appel par tir, et la matière apprend à chaque fois lequel. */
+export class UnParUn extends Object3D {
+  constructor(g, matiere) { super(); fixe(this); this.g = g; this.matiere = matiere; matiere.uniforms.numeroTir = { value: 0 }; this.vide(); }
+  vide() { this.tirs = 0; this.visible = false; for (const c of this.children) c.visible = false; }
+  ajoute(debut, nombre, exemplaires = 1) {
+    const i = this.tirs++; let c = this.children[i];
+    if (!c) {
+      const g = new InstancedBufferGeometry(); for (const k in this.g.attributes) g.setAttribute(k, this.g.attributes[k]); g.setIndex(this.g.index); g.boundingSphere = this.g.boundingSphere;
+      c = fixe(new Mesh(g, this.matiere)); c.renderOrder = this.renderOrder; c.onBeforeRender = () => { this.matiere.uniforms.numeroTir.value = i; this.matiere.uniformsNeedUpdate = true; }; this.add(c);
+    }
+    c.geometry.setDrawRange(debut, nombre); c.geometry.instanceCount = exemplaires; c.visible = this.visible = true;
+  }
+}
+
 export class Lot {
+  static groupe = true; // le navigateur sait-il grouper les dessins ? Rendu le dit
   /** attributs : { nom: BufferAttribute } ; index : Uint32Array ; formes : [[premier sommet, premier indice, nombre, cx, cy, cz, rayon]…] ; pas : mètres par unité ;
    *  matiere(uniforms), ombre(uniforms) : fabriquent les matières ; capacite : exemplaires visibles au plus, toutes vues confondues. */
   constructor({ nom, attributs, index, formes, pas, exemplaires, matiere, ombre, capacite = 16384, vues = VUES }) {
@@ -32,24 +58,21 @@ export class Lot {
     g.setIndex(new BufferAttribute(index, 1)); g.boundingSphere = new Sphere(new Vector3(), 1e6);
     this.maillages = Array.from({ length: vues }, (_, v) => {
       const u = { visibles: { value: this.visibles }, exemplaires: { value: exemplaires.texture }, vue: { value: v * TIRS }, pas: { value: pas } };
-      const m = new Mesh(g, (v ? ombre : matiere)(u));
-      m.name = nom; m.isBatchedMesh = true; m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
-      m._multiDrawStarts = new Int32Array(TIRS); m._multiDrawCounts = new Int32Array(TIRS); m._multiDrawInstances = new Int32Array(TIRS); m._multiDrawCount = 0;
-      m._matricesTexture = m._indirectTexture = m._colorsTexture = null; m.colorTexture = null; m.visible = false;
+      const m = new (Lot.groupe ? Salve : UnParUn)(g, (v ? ombre : matiere)(u)); m.name = nom;
       return m;
     });
     this.debut();
   }
   /** Avant de choisir quoi dessiner : on repart de rien, pour toutes les vues ou pour certaines seulement. */
-  debut() { this.n = VUES * TIRS; for (const m of this.maillages) { m._multiDrawCount = 0; m.visible = false; } this.triangles = 0; }
+  debut() { this.n = VUES * TIRS; for (const m of this.maillages) m.vide(); this.triangles = 0; }
   /** Ouvre un tir : les exemplaires ajoutés ensuite auront cette forme. */
   tir(vue, forme) { this.vue = vue; this.forme = forme; this.premier = this.n; }
   ajoute(numero, parametre = 0) { if (this.n >= this.max) return; const o = this.n++ * 2; this.liste[o] = numero; this.liste[o + 1] = parametre; }
   ferme() {
     const k = this.n - this.premier; if (!k) return;
-    const m = this.maillages[this.vue], i = m._multiDrawCount, f = this.formes[this.forme];
+    const m = this.maillages[this.vue], i = m.tirs, f = this.formes[this.forme];
     if (i >= TIRS) { this.n = this.premier; return; }
-    m._multiDrawStarts[i] = f[1] * 4; m._multiDrawCounts[i] = f[2]; m._multiDrawInstances[i] = k; m._multiDrawCount = i + 1; m.visible = true;
+    m.ajoute(f[1], f[2], k);
     this.liste[(this.vue * TIRS + i) * 2] = this.premier; this.triangles += f[2] / 3 * k;
   }
   fin() { this.visibles.needsUpdate = true; }

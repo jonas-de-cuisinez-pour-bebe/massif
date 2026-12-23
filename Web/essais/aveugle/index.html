@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Massif sans l'île</title>
+<!-- Tout le jeu sauf l'image : ni carte graphique, ni gros fichiers. Sert à essayer vite les pages et la séance.  node Web/essais/seance.mjs liste.txt dossier 'essais/aveugle/?trainer=160' -->
+<base href="../../">
+<script type="importmap">{ "imports": { "/js/rendu/rendu.js": "/essais/aveugle/rendu.js", "/js/monde.js": "/essais/aveugle/monde.js", "/js/charge.js": "/essais/aveugle/charge.js" } }</script>
+<link rel="stylesheet" href="style.css">
+<style>#toile { background: linear-gradient(#7FB4B0, #D9C48F 45%, #6B7A2A 46%, #55463C); }</style>
+</head>
+<body>
+<canvas id="toile"></canvas>
+<div id="ecran"></div>
+<canvas id="affiche"></canvas>
+<script type="module" src="js/jeu.js"></script>
+</body>
+</html>

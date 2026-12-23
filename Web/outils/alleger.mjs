@@ -7,6 +7,7 @@ import { Paquet } from './paquet.mjs';
 import { Banque, SORTES, SOMMET, colle } from './forme.mjs';
 
 const [source, sortie = fileURLToPath(new URL('../monde', import.meta.url))] = process.argv.slice(2);
+if (!source) { console.log("node Web/outils/alleger.mjs <dossier de l'export brut> [dossier de sortie]     (l'export : Massif.app -exporte=<dossier>)"); process.exit(1); }
 const { j, lit } = brut(source), F = Float64Array;
 mkdirSync(sortie, { recursive: true });
 const forme = s => ({ v: lit(Float32Array, s.v, SOMMET), t: lit(Int32Array, s.t), f: lit(Int32Array, s.f), bouge: s.bouge });

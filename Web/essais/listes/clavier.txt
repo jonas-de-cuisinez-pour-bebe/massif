@@ -1,0 +1,13 @@
+0.6 photo e01_depart
+1.0 touche Escape
+1.5 photo e02_deja
+1.8 touche Escape
+2.0 touche Up
+2.2 accelere 700
+2.8 photo e03_route
+3.0 touche Escape
+3.5 photo e04_question
+3.8 touche Enter
+4.4 photo e05_rideau
+6.5 photo e06_bilan
+7 fin
