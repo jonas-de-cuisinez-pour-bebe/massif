@@ -10,6 +10,7 @@ lance() { local n=$1; shift; "$@" > "$D/$n.log" 2>&1 & P+=($!); N+=("$n"); }
 lance trainer node essais/seance.mjs essais/listes/home-trainer.txt "$D/trainer" 'essais/aveugle/?trainer=160'
 lance perdue node essais/seance.mjs essais/listes/perdue.txt "$D/perdue" 'essais/aveugle/'
 lance clavier node essais/seance.mjs essais/listes/clavier.txt "$D/clavier" 'essais/aveugle/'
+lance reveil node essais/seance.mjs essais/listes/reveil.txt "$D/reveil" 'essais/aveugle/?trainer=160'
 lance strava node essais/strava.mjs
 CARTE=fausse lance ile node essais/seance.mjs essais/listes/home-trainer.txt "$D/ile" '?trainer=160'
 CARTE=fausse-seule lance ile-firefox node essais/seance.mjs essais/listes/clavier.txt "$D/ile-firefox"

@@ -1,0 +1,11 @@
+# Le home trainer se réveille sous le bilan d'une sortie faite au clavier : le bilan ne bouge pas, et la sortie suivante ne commence que sur la route
+0.2 touche Up
+0.3 accelere 7
+0.5 touche Escape
+0.9 touche Enter
+1.3 js if (massif.fin.page!==2||massif.journal.vide||massif.pilote.main) throw Error('le bilan devait être ouvert avant le premier coup de pédale'); window.avant=JSON.stringify([massif.journal.points.length,massif.fin.bilan]); 'bilan ouvert : '+window.avant
+1.5 accelere 12
+1.7 js if (!massif.pilote.main) throw Error('le home trainer dort encore'); if (massif.selle||massif.fin.page!==2||JSON.stringify([massif.journal.points.length,massif.journal.bilan()])!==window.avant) throw Error('le bilan a été touché'); 'il pédale, le bilan est intact'
+2.0 touche Escape
+3.2 js if (!massif.selle||massif.fin.page!==0) throw Error('la sortie suivante aurait dû commencer'); if (massif.moi.roule>30) throw Error('elle ne part pas de zéro : '+massif.moi.roule); 'sur la route, une nouvelle sortie commence'
+3.3 fin
