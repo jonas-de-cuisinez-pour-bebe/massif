@@ -83,8 +83,16 @@ namespace seance
 		char b[40]; std::snprintf(b, sizeof b, "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", g.tm_year + 1900, g.tm_mon + 1, g.tm_mday, g.tm_hour, g.tm_min, g.tm_sec, ms); return b;
 	}
 
-	/** Massif n'existe pas : l'ile est posee en pleine mer, dans l'ocean Indien, loin de toute route et de tout segment. */
-	constexpr double LATITUDE = -20.75, LONGITUDE = 56.5;
+	/** Massif n'existe pas. Sa trace est posee sur Swains, un atoll du Pacifique de la meme taille et presque de la meme forme, sans habitants : toute la boucle y passe entre la mer et le lagon.
+	 *  LATITUDE, LONGITUDE : le milieu de l'ile du jeu. TOURNE : de combien elle tourne vers la gauche, en degres. */
+	constexpr double LATITUDE = -11.055113, LONGITUDE = -171.079174, TOURNE = 168.69;
+	/** x vers l'est et y vers le sud, en metres dans le jeu. */
+	inline void gps(double x, double y, double& latitude, double& longitude)
+	{
+		const double a = TOURNE * 3.14159265358979 / 180, c = std::cos(a), s = std::sin(a);
+		latitude = LATITUDE + (x * s - y * c) / 110614.0;
+		longitude = LONGITUDE + (x * c + y * s) / 109267.0;
+	}
 
 	/** Le fichier d'activite. depart : secondes depuis 1970. L'altitude est celle du jeu, exacte : le nom de l'appareil le dit, sinon Strava la recalcule au niveau de la mer. */
 	inline std::string tcx(const Journal& j, double depart)
@@ -101,8 +109,9 @@ namespace seance
 		for (const Point& p : j.points)
 		{
 			if (p.reprise || !ouvert) { if (ouvert) o += "    </Track>\n"; o += "    <Track>\n"; ouvert = true; }
+			double la, lo; gps(p.x, p.y, la, lo);
 			std::snprintf(b, sizeof b, "     <Trackpoint><Time>%s</Time><Position><LatitudeDegrees>%.7f</LatitudeDegrees><LongitudeDegrees>%.7f</LongitudeDegrees></Position><AltitudeMeters>%.2f</AltitudeMeters><DistanceMeters>%.2f</DistanceMeters>",
-				heure(depart + p.t).c_str(), LATITUDE - p.y / 110574.0, LONGITUDE + p.x / (111320.0 * std::cos(LATITUDE * 3.14159265358979 / 180)), p.alt, p.dist); o += b;
+				heure(depart + p.t).c_str(), la, lo, p.alt, p.dist); o += b;
 			if (p.cadence >= 0) { std::snprintf(b, sizeof b, "<Cadence>%d</Cadence>", std::clamp(int(std::lround(p.cadence)), 0, 254)); o += b; }
 			std::snprintf(b, sizeof b, "<Extensions><ns3:TPX><ns3:Speed>%.3f</ns3:Speed><ns3:Watts>%d</ns3:Watts></ns3:TPX></Extensions></Trackpoint>\n", p.v, std::max(0, int(std::lround(p.watts)))); o += b;
 		}

@@ -19,4 +19,6 @@ namespace MsfStrava
 	void Forget();
 	/** Ouvre une page dans le navigateur. */
 	void Browse(const FString& Url);
+	/** Montre ces fichiers dans le Finder, deja selectionnes : il ne reste qu'a les glisser. Un instant plus tard, pour passer devant le navigateur qui s'ouvre. */
+	void Show(const TArray<FString>& Files);
 }

@@ -280,7 +280,7 @@ void AMsfHud::Post(AMsfRider& R, double X, double Y, double W)
 		T = Flow(TEXT("Massif envoie la sortie tout seul, avec son titre et sa description. À régler une seule fois : il faut un abonnement Strava et cinq minutes."), X, T, W, 21.5, Ink) + 16 * U;
 		Write(TEXT("À la main"), X, T, 28, Rust); T += 41 * U;
 		T = Flow(TEXT("Massif ouvre le dossier de ta sortie et la page d'envoi de Strava, et copie la description. Tu déposes le fichier. Rien à régler."), X, T, W, 21.5, Ink) + 16 * U;
-		T = Flow(TEXT("Dans les deux cas, l'affiche et les photos s'ajoutent à la main : Strava ne les accepte pas autrement."), X, T, W, 17, Soft);
+		T = Flow(TEXT("Dans les deux cas, tu glisses toi-même l'affiche et les photos : Strava ne les accepte pas autrement."), X, T, W, 17, Soft);
 	}
 	else switch (P.Step)
 	{
@@ -306,7 +306,7 @@ void AMsfHud::Post(AMsfRider& R, double X, double Y, double W)
 		Write(R.Title, X + 20 * U, Box + 12 * U, 26, Ink);
 		T = Flow(R.Words(), X + 20 * U, Box + 56 * U, W - 40 * U, 19, Ink);
 		T = Box + 204 * U;
-		T = Flow(TEXT("Elle partira comme sortie virtuelle, visible selon tes réglages Strava. L'affiche et les photos s'ajoutent ensuite à la main."), X, T, W, 18, Soft);
+		T = Flow(TEXT("Elle partira comme sortie virtuelle, visible selon tes réglages Strava. Sa trace est posée sur Swains, un atoll du Pacifique qui a la taille de notre île. L'affiche et les photos s'ajoutent juste après."), X, T, W, 18, Soft);
 		break;
 	}
 	case EStep::Sending: case EStep::Cooking:
@@ -314,7 +314,14 @@ void AMsfHud::Post(AMsfRider& R, double X, double Y, double W)
 		break;
 	case EStep::Online:
 		T = Flow(P.bAlready ? TEXT("Strava avait déjà cette sortie : rien n'a été envoyé en double.") : TEXT("Ta sortie est sur Strava, avec son titre et sa description."), X, T, W, 25, Ink) + 12 * U;
-		T = Flow(TEXT("Il reste à y ajouter l'affiche et les photos : elles t'attendent dans le dossier."), X, T, W, 22, Ink);
+		if (R.Acts.Contains(EMsfAct::Pics))
+		{
+			T = Flow(TEXT("Il reste l'affiche et les photos, que Strava n'accepte que de ta main :"), X, T, W, 22, Ink) + 10 * U;
+			Step(1, TEXT("Le bouton ouvre la page de ta sortie et te montre les images, déjà choisies."), TEXT(""), false);
+			Step(2, TEXT("Glisse-les tout en bas de cette page, dans le cadre « Support ». La première sera la couverture."), TEXT(""), false);
+			Step(3, TEXT("Enregistre, en haut de la page."), TEXT(""), false);
+		}
+		else T = Flow(TEXT("Il reste à y ajouter l'affiche et les photos : elles t'attendent dans le dossier."), X, T, W, 22, Ink);
 		break;
 	case EStep::Failed:
 		T = Flow(P.Why, X, T, W, 26, Rust) + 12 * U;

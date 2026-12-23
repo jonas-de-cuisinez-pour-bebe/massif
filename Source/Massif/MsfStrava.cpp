@@ -41,6 +41,12 @@ void MsfStrava::Join() { if (Man) Man->relie(); }
 void MsfStrava::Cancel() { if (Man) Man->annule(); }
 void MsfStrava::Send(const FString& File, const FString& Title, const FString& Text, const FString& Mark) { if (Man) Man->publie({ Raw(File), Raw(Title), Raw(Text), Raw(Mark) }); }
 void MsfStrava::Forget() { if (Man) Man->efface(); }
+void MsfStrava::Show(const TArray<FString>& Files)
+{
+	NSMutableArray* L = [NSMutableArray array]; // garde par le bloc jusqu'a la fin
+	for (const FString& F : Files) if (NSString* P = [NSString stringWithUTF8String:TCHAR_TO_UTF8(*F)]) [L addObject:[NSURL fileURLWithPath:P]];
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, int64(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:L]; });
+}
 #else
 void MsfStrava::Start(bool) {}
 MsfStrava::FState MsfStrava::Read() { return FState(); }
@@ -50,6 +56,7 @@ void MsfStrava::Join() {}
 void MsfStrava::Cancel() {}
 void MsfStrava::Send(const FString&, const FString&, const FString&, const FString&) {}
 void MsfStrava::Forget() {}
+void MsfStrava::Show(const TArray<FString>&) {}
 #endif
 
 void MsfStrava::Browse(const FString& Url) { FPlatformProcess::LaunchURL(*Url, nullptr, nullptr); }

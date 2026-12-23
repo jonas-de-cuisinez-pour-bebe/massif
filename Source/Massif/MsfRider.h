@@ -19,7 +19,7 @@ class UTextureRenderTarget2D;
 /** Par-dessus la route : la question de fin, le bilan, puis l'envoi sur Strava. */
 enum class EMsfPage : uint8 { Road, Ask, Sum, Strava };
 /** Ce que font leurs boutons. */
-enum class EMsfAct : uint8 { Stay, Finish, Quit, Publish, Folder, Again, Back, Direct, ByHand, Site, Paste, Join, Cancel, Send, Motto, See, Unlock, Retry, Upload };
+enum class EMsfAct : uint8 { Stay, Finish, Quit, Publish, Folder, Again, Back, Direct, ByHand, Site, Paste, Join, Cancel, Send, Motto, See, Unlock, Retry, Upload, Pics };
 
 /** Les textes de MsfSeance.h, en texte d'Unreal. */
 inline FString MsfText(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }

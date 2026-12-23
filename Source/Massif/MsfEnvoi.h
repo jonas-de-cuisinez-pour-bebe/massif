@@ -191,7 +191,8 @@ namespace envoi
 			if (!f.length) { dis(Etape::Echec, "Le fichier de la séance a disparu."); return; }
 			const std::string borne = "massif" + hasard(12); NSMutableData* c = [NSMutableData data];
 			auto met = [&](const std::string& x) { [c appendBytes:x.data() length:x.size()]; };
-			const std::pair<const char*, std::string> champs[] = { { "data_type", "tcx" }, { "sport_type", "VirtualRide" }, { "trainer", "1" }, { "name", s.titre }, { "description", s.texte }, { "external_id", s.marque } };
+			// Pas de champ « trainer » : Strava y met l'etiquette « Cyclisme en salle », qui cache la carte
+			const std::pair<const char*, std::string> champs[] = { { "data_type", "tcx" }, { "sport_type", "VirtualRide" }, { "name", s.titre }, { "description", s.texte }, { "external_id", s.marque } };
 			for (const auto& x : champs) met("--" + borne + "\r\nContent-Disposition: form-data; name=\"" + x.first + "\"\r\n\r\n" + x.second + "\r\n");
 			met("--" + borne + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + s.marque + ".tcx\"\r\nContent-Type: application/xml\r\n\r\n"); [c appendData:f]; met("\r\n--" + borne + "--\r\n");
 			r = demande(base + "/api/v3/uploads", "POST", c, ns("multipart/form-data; boundary=" + borne), cles.jeton);

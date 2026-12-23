@@ -677,7 +677,8 @@ void AMsfRider::Tick(float Dt)
 	if (!bMeasure && Lap <= 0 && !bTour) Diary(Real);
 	const bool bBehind = Closed() && Curtain >= 1; // derriere le rideau du bilan, plus rien ne bouge
 	Pilot.Tick(FMath::Min(double(Dt), 0.1), S, V, bPaused || Closed());
-	if (Pilot.bHand && !bSaddled) { bSaddled = true; Begin(); } // la sortie commence au premier coup de pedale
+	// La sortie commence au premier coup de pedale. Jamais sous un bilan ouvert : il serait vide sous les yeux du joueur.
+	if (Pilot.bHand && !bSaddled && !Closed()) { bSaddled = true; Store(false); Begin(); }
 	if (Pilot.Views != Looks) { Looks = Pilot.Views; NextView(); }
 	if (!bPaused && !bBehind) Ride(FMath::Min(double(Dt), 0.1));
 	else if (bPaused && !Fresh() && !Closed()) Log.pas(FMath::Min(double(Dt), 0.1), false, false, Here());

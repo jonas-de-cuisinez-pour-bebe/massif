@@ -73,7 +73,9 @@ Le fichier d'activité est enregistré chaque minute dès 500 m : une panne ou u
 
 **Strava, en direct.** Depuis juin 2026, Strava réserve la création d'une application à ses abonnés, et chaque joueur doit avoir la sienne : ce dépôt ne contient aucune clé. Le jeu te guide : tu crées ton application sur [strava.com/settings/api](https://www.strava.com/settings/api) avec `localhost` comme domaine de rappel, tu colles le Client ID et le Client Secret, puis tu donnes ton accord dans le navigateur. Les clés restent dans le trousseau de macOS. Après une mise à jour du jeu, macOS peut redemander ton accord pour les relire.
 
-Strava n'accepte pas les images par cette voie : l'affiche et les photos s'ajoutent à la main.
+Strava n'accepte pas les images par cette voie. Une fois la sortie en ligne, « Ajouter les photos » ouvre sa page de modification et montre les images dans le Finder, déjà sélectionnées : glisse-les dans le cadre du bas, puis enregistre.
+
+**Où passe la trace GPS ?** L'île de Massif n'existe pas. Ses sorties sont posées sur [Swains](https://en.wikipedia.org/wiki/Swains_Island), un atoll du Pacifique sans habitants, de la même taille et presque de la même forme : la boucle y passe entre la mer et le lagon. Elles portent toujours le type « sortie virtuelle ».
 
 ## Fabriquer le jeu
 

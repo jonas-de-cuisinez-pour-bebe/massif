@@ -87,12 +87,12 @@ void AMsfRider::Deal()
 {
 	using enum EMsfAct;
 	TArray<EMsfAct> A;
-	const bool bOnline = Post.Step == MsfStrava::EStep::Online;
+	const bool bOnline = Post.Step == MsfStrava::EStep::Online, bPics = bOnline && Post.Url.Contains(TEXT("/activities/")); // une sortie deja la peut revenir sans son adresse
 	if (Page == EMsfPage::Ask) A = Fresh() ? TArray<EMsfAct>{ Stay, Quit } : TArray<EMsfAct>{ Finish, Stay };
 	else if (Page == EMsfPage::Sum)
 	{
 		if (bOnline) A.Add(See); else if (Worth()) A.Add(Publish);
-		if (!this->Folder.IsEmpty()) A.Add(EMsfAct::Folder);
+		if (bPics) A.Add(Pics); else if (!this->Folder.IsEmpty()) A.Add(EMsfAct::Folder);
 		A.Add(Again); A.Add(Quit);
 	}
 	else if (Page == EMsfPage::Strava)
@@ -107,7 +107,7 @@ void AMsfRider::Deal()
 		case MsfStrava::EStep::Browser: A = { Cancel }; break;
 		case MsfStrava::EStep::Ready: A = { Send, Motto, Back }; break;
 		case MsfStrava::EStep::Sending: case MsfStrava::EStep::Cooking: break;
-		case MsfStrava::EStep::Online: A = { See, EMsfAct::Folder, Back }; break;
+		case MsfStrava::EStep::Online: A = bPics ? TArray<EMsfAct>{ Pics, See, Back } : TArray<EMsfAct>{ See, EMsfAct::Folder, Back }; break;
 		case MsfStrava::EStep::Failed: A = { Retry, ByHand, Back }; break;
 		default: A = { Back };
 		}
@@ -139,6 +139,7 @@ FString AMsfRider::Word(EMsfAct A) const
 	case EMsfAct::Unlock: return TEXT("Autoriser");
 	case EMsfAct::Retry: return TEXT("Réessayer");
 	case EMsfAct::Upload: return TEXT("Ouvrir la page d'envoi");
+	case EMsfAct::Pics: return TEXT("Ajouter les photos");
 	}
 	return FString();
 }
@@ -172,7 +173,7 @@ void AMsfRider::PasteKey() { if (Page == EMsfPage::Strava && Acts.Contains(EMsfA
 
 void AMsfRider::Do(EMsfAct A)
 {
-	Said.Reset();
+	if (Page != EMsfPage::Sum) Said.Reset(); // au bilan, elle dit pourquoi rien n'est a publier : elle reste
 	if (bCues) MsfNote(TEXT("   bouton : ") + Word(A));
 	auto Go = [this](const FString& Url) { if (bCues) MsfNote(TEXT("   ouvrirait ") + Url); else MsfStrava::Browse(Url); };
 	auto Open = [this] { if (bCues) MsfNote(TEXT("   ouvrirait le dossier ") + Folder); else FPlatformProcess::ExploreFolder(*Folder); };
@@ -211,6 +212,16 @@ void AMsfRider::Do(EMsfAct A)
 		MsfStrava::Send(Folder / TEXT("seance.tcx"), Title, Words(), FString::Printf(TEXT("massif-%lld"), Born.ToUnixTimestamp()));
 		break;
 	case EMsfAct::See: Go(Post.Url); break;
+	case EMsfAct::Pics: // Strava refuse les images d'un jeu : on ouvre la page ou les deposer, et le Finder les montre deja choisies, l'affiche en tete
+	{
+		TArray<FString> Files;
+		for (const TCHAR* N : { TEXT("affiche.jpg"), TEXT("photo-1.jpg"), TEXT("photo-2.jpg"), TEXT("photo-3.jpg") }) if (IFileManager::Get().FileExists(*(Folder / N))) Files.Add(Folder / N);
+		Said.Reset();
+		if (Develop < 1 || !Files.Num()) { Said = TEXT("Tes photos ne sont pas encore prêtes : réessaie dans un instant."); break; }
+		Go(Post.Url + TEXT("/edit"));
+		if (bCues) MsfNote(FString::Printf(TEXT("   montrerait %d images : "), Files.Num()) + FString::JoinBy(Files, TEXT(", "), [](const FString& F) { return FPaths::GetCleanFilename(F); })); else MsfStrava::Show(Files);
+		break;
+	}
 	}
 }
 
@@ -486,6 +497,7 @@ void AMsfRider::Play(double Real)
 		}
 		else if (C.Verb == TEXT("clic")) Click();
 		else if (C.Verb == TEXT("elle")) SwapRider();
+		else if (C.Verb == TEXT("reveil")) Pilot.bHand = true; // le home trainer se reveille, comme au premier coup de pedale
 		else if (C.Verb == TEXT("veille")) bDrowsy = true;
 		else if (C.Verb == TEXT("poses")) // toutes les photos possibles, d'un coup, pour regler les cadrages
 			for (int32 K = 0; K < Places().Num(); ++K)
