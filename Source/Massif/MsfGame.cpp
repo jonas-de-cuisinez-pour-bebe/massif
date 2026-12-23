@@ -229,12 +229,22 @@ void AMsfHud::Poster(const AMsfRider& R)
 void AMsfHud::DrawHUD()
 {
 	Super::DrawHUD();
-	const AMsfRider* R = Cast<AMsfRider>(GetOwningPawn());
+	AMsfRider* R = Cast<AMsfRider>(GetOwningPawn());
 	if (!R || !Canvas) return;
-	const FMsfIsland& I = FMsfIsland::Get();
 	U = Canvas->SizeY / 800.0;
 	if (R->Veil > 0) { Poster(*R); return; }
+	if (R->bCompose) Compose(*R);
+	if (R->Curtain < 1) Road(*R);
+	if (R->Page == EMsfPage::Ask) Ask(*R);
+	if (R->Curtain > 0) Sheet(*R);
+}
+
+/** Tout ce qui s'affiche en roulant. */
+void AMsfHud::Road(const AMsfRider& Me0)
+{
+	const AMsfRider* R = &Me0;
 	if (!R->bHud) return;
+	const FMsfIsland& I = FMsfIsland::Get();
 	const double W = Canvas->SizeX, H = Canvas->SizeY, M = 22 * U;
 	const FLinearColor Cacao = Fade(MsfCol::Cacao, 0.90f), Cream = MsfCol::Creme, Dim = Fade(MsfCol::Creme, 0.72f);
 
@@ -328,10 +338,11 @@ void AMsfHud::DrawHUD()
 	if (R->bPaused || R->Clock < 14)
 	{
 		const bool bHand = R->Pilot.bHand;
-		const FString T = (bHand ? FString(TEXT("Haut / Bas : vitesses     B : boîte automatique")) : FString(TEXT("Haut / Bas : watts"))) + TEXT("     C : caméra     N : lieu suivant     P : cycliste     H : affichage     F : plein écran     Espace : pause");
+		const FString T = (bHand ? FString(TEXT("Haut / Bas : vitesses     B : boîte automatique")) : FString(TEXT("Haut / Bas : watts"))) + TEXT("     C : caméra     N : lieu suivant     P : cycliste     H : affichage     F : plein écran     Espace : pause     Échap : terminer");
 		const double L = Wide(T, 13) + 44 * U;
 		Round((W - L) / 2, H - 44 * U, L, 28 * U, 14 * U, Fade(MsfCol::Cacao, 0.75f));
 		Write(T, W / 2, H - 40 * U, 13, Cream, 0.5);
 	}
 	if (R->bPaused) { Write(TEXT("PAUSE"), W / 2, H * 0.42, 60, Cream, 0.5); }
+	Invite(*R);
 }

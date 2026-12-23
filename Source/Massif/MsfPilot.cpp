@@ -81,8 +81,10 @@ void FMsfPilot::Tick(double Dt, double S, double V, bool bPaused)
 	if (!bHand && bPush && (Watts > 15 || Sense.Kmh > 3)) { bHand = true; Age = 0; } // des le premier coup de pedale
 	bWait = Sense.State == MsfTrainer::EState::Ready && !bHand && !bKeys;
 	Age += Dt;
-	if (Sense.Shifts != Shifts) { Box.change(Sense.Shifts - Shifts); Shifts = Sense.Shifts; }
-	if (Sense.Autos != Autos) { Autos = Sense.Autos; Auto(); }
+	const int32 D = Sense.Shifts - Shifts, A = Sense.Autos - Autos, L = Sense.Looks - Looks;
+	Shifts = Sense.Shifts; Autos = Sense.Autos; Looks = Sense.Looks;
+	if (bMenu) { Moves += D + A; Oks += L; }
+	else { if (D) Box.change(D); if (A) Auto(); Views += L; }
 	Box.loi.raide = FMath::Min(Sense.Steepest, 0.2);
 	const boite::Frein F = Box.pas(Dt, Watts, Cadence, Sense.Kmh / 3.6, Legs.developpement, bPaused ? 0 : Slope);
 	MsfTrainer::Feel(F.pente, F.roulement, F.air);

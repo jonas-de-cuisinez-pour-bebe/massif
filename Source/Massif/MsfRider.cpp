@@ -15,6 +15,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformMisc.h"
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
@@ -42,6 +43,8 @@ static void Note(const FString& Line)
 	UE_LOG(LogTemp, Display, TEXT("MSF %s"), *Line);
 	FFileHelper::SaveStringToFile(Line + LINE_TERMINATOR, *(FPaths::ProjectSavedDir() / TEXT("mesure.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 }
+
+void MsfNote(const FString& Line) { Note(Line); }
 
 static void Tune(const TCHAR* Name, const TCHAR* Value)
 {
@@ -85,6 +88,16 @@ void AMsfRider::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::H, IE_Pressed, this, &AMsfRider::ToggleHud);
 	Input->BindKey(EKeys::F, IE_Pressed, this, &AMsfRider::FullScreen);
 	Input->BindKey(EKeys::B, IE_Pressed, this, &AMsfRider::Gears);
+	for (EInputEvent E : { IE_Pressed, IE_Repeat })
+	{
+		Input->BindKey(EKeys::Left, E, this, &AMsfRider::ChooseBack);
+		Input->BindKey(EKeys::Right, E, this, &AMsfRider::ChooseNext);
+	}
+	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AMsfRider::ChooseNext);
+	Input->BindKey(EKeys::Enter, IE_Pressed, this, &AMsfRider::Confirm);
+	Input->BindKey(EKeys::Escape, IE_Pressed, this, &AMsfRider::Escape);
+	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AMsfRider::Click);
+	Input->BindKey(EKeys::V, IE_Pressed, this, &AMsfRider::PasteKey);
 }
 
 static corps::Look Kit(bool bWoman)
@@ -140,6 +153,7 @@ void AMsfRider::Stand()
 
 void AMsfRider::More()
 {
+	if (Closed()) { Choose(-1); return; }
 	if (Pilot.Shift(1)) return;
 	Target = Target < 5 ? FMath::Max(Cruise, 50.0) : FMath::Min(Target + 10, 600.0); // a l'arret, un seul appui suffit pour repartir
 	Cruise = Target;
@@ -147,6 +161,7 @@ void AMsfRider::More()
 
 void AMsfRider::Less()
 {
+	if (Closed()) { Choose(1); return; }
 	if (Pilot.Shift(-1)) return;
 	Target = Target < 35 ? 0 : Target - 10;
 	if (Target >= 50) Cruise = Target;
@@ -154,6 +169,8 @@ void AMsfRider::Less()
 
 void AMsfRider::NextZone()
 {
+	if (Closed()) return;
+	Log.ferme(Here()); // un saut n'est pas une route : le fichier de la seance y change de morceau
 	const double T = FMsfIsland::Get().TAt(S);
 	double Best = FMsfIsland::Zones()[0].T + 15;
 	for (const FMsfIsland::FZone& Z : FMsfIsland::Zones()) if (Z.T > T + 0.05 && Z.T < Best) Best = Z.T;
@@ -222,28 +239,41 @@ void AMsfRider::BeginPlay()
 		bMeasure = true; Warm = 0; Span = 30;
 	}
 	bKeys = FParse::Param(FCommandLine::Get(), TEXT("touches"));
+	if (FParse::Value(FCommandLine::Get(), TEXT("joue="), Trials))
+	{
+		TArray<FString> Lines, W;
+		FFileHelper::LoadFileToStringArray(Lines, *Trials);
+		for (const FString& Line : Lines)
+		{
+			if (Line.IsEmpty() || Line.StartsWith(TEXT("#")) || Line.ParseIntoArrayWS(W) < 2) continue;
+			FCue& C = Cues.AddDefaulted_GetRef();
+			C.At = FCString::Atod(*W[0]); C.Verb = W[1];
+			for (int32 K = 2; K < W.Num(); ++K) C.Arg += (K > 2 ? TEXT(" ") : TEXT("")) + W[K];
+		}
+		bCues = true;
+	}
 	bWide = FParse::Param(FCommandLine::Get(), TEXT("plein"));
-	const bool bAsked = bWide;
+	const bool bForced = bWide;
 	int32 Seconds = 0, Sharpest = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("nettete="), Sharpest)) Tune(TEXT("r.DynamicRes.MaxScreenPercentage"), *FString::FromInt(Sharpest));
 	if (FParse::Value(FCommandLine::Get(), TEXT("boucle="), Seconds)) { Lap = FMsfIsland::Get().Length() / FMath::Max(20, Seconds); Goto(0.02); }
 	MsfEcran::Start();
 	// Le moteur a ouvert une fenetre ; le plein ecran attend que le jeu soit au premier plan (demande trop tot, macOS ne repond jamais et tout se fige).
-	bPlay = !bMeasure && !bTour && !bKeys && Lap <= 0;
-	if (bPlay && !bAsked)
+	bPlay = !bMeasure && !bTour && !bKeys && !bCues && Lap <= 0;
+	if (bPlay && !bForced)
 	{
 		bWide = true;
 		GConfig->GetBool(TEXT("Massif"), TEXT("PleinEcran"), bWide, GGameUserSettingsIni);
 		if (FParse::Param(FCommandLine::Get(), TEXT("windowed"))) bWide = false;
 	}
-	if (bPlay || FParse::Param(FCommandLine::Get(), TEXT("depart"))) Stand();
+	if (bPlay || bCues || FParse::Param(FCommandLine::Get(), TEXT("depart"))) Stand();
 	Pilot.Start(bPlay);
 	// Pour jouer : une image par rafraichissement de l'ecran. Pour mesurer : le cout reel, sans synchro ni resolution automatique.
 	const bool bRaw = bMeasure && !Minutes && !FParse::Param(FCommandLine::Get(), TEXT("auto"));
 	Tune(TEXT("r.VSync"), bRaw ? TEXT("0") : TEXT("1"));
 	if (!bRaw && !FParse::Param(FCommandLine::Get(), TEXT("brut")))
 	{
-		UMsfClock* Pulse = NewObject<UMsfClock>(GEngine);
+		Pulse = NewObject<UMsfClock>(GEngine);
 		Pulse->Beat = 1 / MsfEcran::Hz();
 		GEngine->SetCustomTimeStep(Pulse);
 	}
@@ -280,11 +310,11 @@ void AMsfRider::Ride(double Dt)
 {
 	const FMsfIsland& I = FMsfIsland::Get();
 	static const FMsfPhysics F;
-	Watts = Pilot.bHand ? FMath::FInterpTo(Watts, Pilot.Watts, Dt, 2.5) : FMath::FInterpTo(Watts, Pilot.bWait ? 0.0 : Target, Dt, 1.5);
+	Watts = Closed() ? FMath::FInterpTo(Watts, 0.0, Dt, 4) : Pilot.bHand ? FMath::FInterpTo(Watts, Pilot.Watts, Dt, 2.5) : FMath::FInterpTo(Watts, Pilot.bWait ? 0.0 : Target, Dt, 1.5);
 	// On freine avant une epingle, pas dedans.
 	double Limit = 1e9;
 	for (int32 K = 0; K < 12; ++K) Limit = FMath::Min(Limit, FMath::Sqrt(FMath::Square(FMsfPhysics::CornerLimit(I.Curve(S + K * 4))) + 2 * 3.2 * K * 4));
-	bPush = Pilot.bHand ? Pilot.bPush : !Pilot.bWait && Target > 5;
+	bPush = !Closed() && (Pilot.bHand ? Pilot.bPush : !Pilot.bWait && Target > 5);
 	double Moved = 0;
 	if (Stance.roule()) for (double Left = Dt; Left > 1e-6; Left -= 0.01)
 	{
@@ -303,9 +333,14 @@ void AMsfRider::Ride(double Dt)
 	S += Moved;
 	if (S > I.Length()) S -= I.Length();
 	if (Lap > 0) S = FMath::Fmod(S + Lap * Dt, I.Length());
-	Ridden += Moved;
-	Climbed += FMath::Max(0.0, G) * Moved;
-	if (!Stance.immobile()) Clock += Dt;
+	if (!Closed())
+	{
+		Ridden += Moved;
+		Climbed += FMath::Max(0.0, G) * Moved;
+		if (!Stance.immobile()) Clock += Dt;
+		if (Fresh() && !Stance.immobile()) Born = FDateTime::UtcNow();
+		if (!Fresh() || !Stance.immobile()) Log.pas(Dt, !Stance.immobile(), Pilot.bHand, Here());
+	}
 	Cadence = Pilot.bHand ? FMath::FInterpTo(Cadence, Pilot.Cadence, Dt, 4) : FMath::FInterpTo(Cadence, FMsfPhysics::CadenceFor(Watts, G), Dt, 1.2);
 	Spin = FMath::Fmod(Spin + Moved / MsfPeople::WheelRadius, UE_DOUBLE_TWO_PI);
 	Lean = FMath::FInterpTo(Lean, FMath::Atan(V * V * I.Curve(S + V * 0.15) / 9.81), Dt, 4);
@@ -410,15 +445,15 @@ void AMsfRider::Measure(double Real)
 		CostGame += FPlatformTime::ToMilliseconds(GGameThreadTime); CostDraw += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 		if (Real > 0.0205 && Slows.Num() < 6) Slows.Add(FString::Printf(TEXT("%.0f ms a %.2f s (jeu %.1f, rendu %.1f, carte %.1f)"), Real * 1000, Wait - Warm, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), Gpu));
 		if (Wait < Warm + Span) return;
-		double Sum = 0;
-		for (double T : Times) Sum += T;
+		double Total = 0;
+		for (double T : Times) Total += T;
 		Times.Sort();
 		const int32 Num = Times.Num();
 		auto Part = [&](double Q) { return Times[FMath::Clamp(FMath::FloorToInt32(Num * Q), 0, Num - 1)] * 1000; };
 		int32 Slow = 0;
 		for (double T : Times) Slow += T > 0.0205;
 		Note(FString::Printf(TEXT("mesure %-10s : %5.1f images/s, 1 %% bas %5.1f | image %4.1f ms, 95 %% %4.1f, pire %4.1f, lentes %d/%d | carte %4.1f ms, pire %4.1f | jeu %3.1f, rendu %4.1f | definition %3.0f %%"),
-			*Stops[StopAt].Name, Num / Sum, 1000 / Part(0.99), Part(0.5), Part(0.95), Part(1), Slow, Num, CostGpu / Num, WorstGpu, CostGame / Num, CostDraw / Num, Sharp / Num));
+			*Stops[StopAt].Name, Num / Total, 1000 / Part(0.99), Part(0.5), Part(0.95), Part(1), Slow, Num, CostGpu / Num, WorstGpu, CostGame / Num, CostDraw / Num, Sharp / Num));
 		if (Span > 20) Note(TEXT("       ") + MsfEcran::Report());
 		MsfEcran::Reset();
 		if (Slows.Num()) Note(TEXT("       lentes : ") + FString::Join(Slows, TEXT(", ")));
@@ -452,13 +487,13 @@ void AMsfRider::Scan(double Real)
 	if (Real > 0.0205) Note(FString::Printf(TEXT("lente %4.0f ms a %5.1f s, T %5.2f %-12s | jeu %5.1f, rendu %5.1f, envoi %5.1f, carte %5.1f"), Real * 1000, Wait, I.TAt(S), I.ZoneAt(S),
 		FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(GRHIThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0))));
 	if (Wait * Lap < I.Length()) return;
-	double Sum = 0;
-	for (double T : Times) Sum += T;
+	double Total = 0;
+	for (double T : Times) Total += T;
 	Times.Sort();
 	const int32 Num = Times.Num();
 	int32 Slow = 0, Bad = 0;
 	for (double T : Times) { Slow += T > 0.0205; Bad += T > 0.05; }
-	Note(FString::Printf(TEXT("boucle : %.1f images/s sur %.0f s, 95 %% %.1f ms, 99 %% %.1f ms, pire %.0f ms, images lentes %d / %d, a-coups de plus de 50 ms : %d, nettete %.0f %% (au plus bas %.0f %%)"), Num / Sum, Sum, Times[Num * 95 / 100] * 1000, Times[Num * 99 / 100] * 1000, Times.Last() * 1000, Slow, Num, Bad, Sharp / Num, Softest));
+	Note(FString::Printf(TEXT("boucle : %.1f images/s sur %.0f s, 95 %% %.1f ms, 99 %% %.1f ms, pire %.0f ms, images lentes %d / %d, a-coups de plus de 50 ms : %d, nettete %.0f %% (au plus bas %.0f %%)"), Num / Total, Total, Times[Num * 95 / 100] * 1000, Times[Num * 99 / 100] * 1000, Times.Last() * 1000, Slow, Num, Bad, Sharp / Num, Softest));
 	Note(TEXT("       ") + MsfEcran::Report() + FString::Printf(TEXT(", %d pas inegaux"), Uneven));
 	Lap = 0;
 	FPlatformMisc::RequestExit(false);
@@ -524,6 +559,7 @@ void AMsfRider::Diary(double Real, bool bEnd)
 void AMsfRider::EndPlay(const EEndPlayReason::Type Why)
 {
 	Diary(0, true);
+	if (!Closed() && (bPlay || bCues)) Store(true); // le jeu se ferme en pleine sortie : ce qui est roule est garde
 	Pilot.Stop();
 	if (GEngine) GEngine->SetCustomTimeStep(nullptr);
 	Super::EndPlay(Why);
@@ -636,17 +672,43 @@ void AMsfRider::Tick(float Dt)
 	if (bTour) Tour(Real);
 	if (bKeys) Keys(Real);
 	if (!bMeasure && Lap <= 0 && !bTour) Diary(Real);
-	Pilot.Tick(FMath::Min(double(Dt), 0.1), S, V, bPaused);
-	if (Pilot.bHand && !bSaddled) { bSaddled = true; Ridden = Climbed = Clock = 0; } // la sortie commence au premier coup de pedale
-	if (Pilot.Sense.Looks != Looks) { Looks = Pilot.Sense.Looks; NextView(); }
-	if (!bPaused) Ride(FMath::Min(double(Dt), 0.1));
+	const bool bBehind = Closed() && Curtain >= 1; // derriere le rideau du bilan, plus rien ne bouge
+	Pilot.Tick(FMath::Min(double(Dt), 0.1), S, V, bPaused || Closed());
+	if (Pilot.bHand && !bSaddled) { bSaddled = true; Begin(); } // la sortie commence au premier coup de pedale
+	if (Pilot.Views != Looks) { Looks = Pilot.Views; NextView(); }
+	if (!bPaused && !bBehind) Ride(FMath::Min(double(Dt), 0.1));
+	else if (bPaused && !Fresh() && !Closed()) Log.pas(FMath::Min(double(Dt), 0.1), false, false, Here());
+	if (bBehind) V = 0;
+	if (!bMeasure && Lap <= 0 && !bTour) Pages(Real);
+	Doze(Real);
 	if (Stance.etat == arret::PIED_A_TERRE && Stance.redresse >= 1)
 	{
 		Idle += FMath::Min(double(Dt), 0.1);
 		if (Idle > (Whim ? 3.8 : 6.8)) { Idle = 0; Whim = Whim ? 0 : FMath::RandBool() ? 1 : 2; }
 	}
 	else if (!bPaused) Idle = Whim = 0;
-	Island->bFrozen = bPaused;
+	Island->bFrozen = bPaused || bBehind;
+	if (bCues) Play(Real);
+	if (Closed() && Curtain >= 1) return; // la seance photo place elle-meme le cycliste et la camera
 	Place();
 	Film();
+}
+
+/** Ne rien faire coute presque rien : jeu cache et cycliste a l'arret, l'image ralentit ; a l'arret depuis longtemps, l'ecran peut s'endormir. */
+void AMsfRider::Doze(double Real)
+{
+	const bool bStill = (Stance.immobile() || bPaused || Closed()) && !Pilot.bPush;
+	Still = bStill ? Still + Real : 0;
+	const bool bNap = bStill && (!Closed() || Develop >= 1) && (!bCues || bDrowsy);
+	// Cache : plus rien n'est dessine, et le monde n'avance que quatre fois par seconde ; il se reveille des qu'on le regarde ou qu'on pedale. En vue, au bout d'un moment : une image sur deux.
+	const bool bHidden = bNap && Still > 1 && !MsfEcran::Seen();
+	if (Pulse) Pulse->Rest = bHidden ? 0.25 : bNap && Still > 40 ? 1.9 * Pulse->Beat : 0;
+	if (UMsfEngine* E = Cast<UMsfEngine>(GEngine)) E->bAsleep = bHidden;
+	if (bPlay && bAwake != (Still < 240))
+	{
+		bAwake = !bAwake;
+		FPlatformApplicationMisc::ControlScreensaver(bAwake ? FPlatformApplicationMisc::EScreenSaverAction::Disable : FPlatformApplicationMisc::EScreenSaverAction::Enable);
+		if (bAwake) MsfEcran::Wake();
+	}
+	if ((Checked -= Real) < 0) { Checked = 20; Charge = MsfEcran::Battery(); }
 }

@@ -3,6 +3,8 @@
 #include "MsfGearbox.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/ScopeLock.h"
 
 namespace
@@ -28,6 +30,7 @@ namespace
 	struct
 	{
 		double Watts = 0, V = 0, At = 0, Begun = 0, Told = 0, Pull = 5;
+		TArray<double> Rests; // « -pauses=30:55:90:120 » : il s'arrete a 30 s, repart a 55 s...
 		void Step()
 		{
 			const double T = FPlatformTime::Seconds();
@@ -35,7 +38,8 @@ namespace
 			for (; At < T; At += 0.01)
 			{
 				const double Rpm = V / 5.0 * 60, W = Rpm * UE_DOUBLE_PI / 30;
-				const double Torque = At - Begun < 9 ? 0 : Rpm < 40 ? 32 : FMath::Min(Watts / W, 62.0) * FMath::Clamp((125 - Rpm) / 18, 0.0, 1.0); // il monte en selle au bout de neuf secondes
+				int32 Half = 0; for (double R : Rests) Half += At - Begun > R;
+				const double Torque = At - Begun < 9 || Half % 2 ? 0 : Rpm < 40 ? 32 : FMath::Min(Watts / W, 62.0) * FMath::Clamp((125 - Rpm) / 18, 0.0, 1.0); // il monte en selle au bout de neuf secondes
 				static const boite::Loi D100;
 				Pull += (D100.force(Wish, V) - Pull) * 0.01 / 1.0;
 				V = FMath::Max(0.0, V + (Torque * UE_DOUBLE_TWO_PI / 5.0 - Pull) / 15.5 * 0.01);
@@ -51,6 +55,8 @@ namespace
 	void Pretend(double Watts)
 	{
 		Ghost.Watts = Watts;
+		FString List; TArray<FString> P;
+		if (FParse::Value(FCommandLine::Get(), TEXT("pauses="), List)) { List.ParseIntoArray(P, TEXT(":")); for (const FString& X : P) Ghost.Rests.Add(FCString::Atod(*X)); }
 		Now.Name = TEXT("home trainer d'essai"); Now.Id = TEXT("essai"); Now.bBrake = true; Now.Steepest = 0.06;
 		Turn(MsfTrainer::EState::Ready);
 	}

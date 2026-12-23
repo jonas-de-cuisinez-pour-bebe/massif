@@ -22,6 +22,8 @@ Tout ce qu'on voit est fabriqué par le code : le relief, les plantes, les maiso
 - 60 images par seconde en plein écran sur un MacBook Air M5 : c'est la seule machine testée.
 - Home trainer en Bluetooth : le jeu lit ta puissance et règle le frein selon la pente. Essayé seulement avec un Van Rysel D100 ; les autres modèles à la norme FTMS devraient marcher, sans garantie.
 - Sans home trainer, la puissance se règle au clavier.
+- Départ à l'arrêt, sur du plat. Quand tu cesses de pédaler et que le vélo s'arrête, le cycliste pose le pied à terre.
+- En fin de séance : le bilan, une affiche et des photos prises là où tu es passé, le fichier d'activité, et l'envoi sur Strava si tu le veux.
 
 ## Les touches
 
@@ -35,6 +37,7 @@ Tout ce qu'on voit est fabriqué par le code : le relief, les plantes, les maiso
 | H | cacher ou montrer l'affichage |
 | F | plein écran ou fenêtre |
 | Espace | pause |
+| Échap | terminer la séance |
 | Cmd + Q | quitter |
 
 ## Avec un home trainer
@@ -50,6 +53,27 @@ Tout ce qu'on voit est fabriqué par le code : le relief, les plantes, les maiso
 **Sans vélo sous la main**, un cycliste imaginaire de 160 W fait l'essai à ta place : `open ~/Applications/Massif.app --args -trainer=160`.
 
 Chaque sortie est notée seconde par seconde dans `~/Library/Application Support/Epic/Massif/Saved/trainer.txt`. Ce fichier reste sur le Mac.
+
+## La fin de séance
+
+Pose le pied à terre, ou appuie sur Échap : le jeu te demande si tu veux t'arrêter là. Pédale, et la question disparaît. Le chronomètre ne compte que le temps passé à rouler.
+
+Une fois la séance terminée, tout est rangé dans `~/Pictures/Massif/`, un dossier par sortie :
+
+| Fichier | Contenu |
+|---|---|
+| `affiche.jpg` | l'affiche de la séance, en 4:5 |
+| `photo-1.jpg` à `photo-3.jpg` | des photos sans texte, prises aux endroits traversés |
+| `seance.tcx` | le fichier d'activité, que lisent Strava et d'autres carnets d'entraînement |
+| `description.txt` | le titre et la description |
+
+Le fichier d'activité est enregistré chaque minute dès 500 m : une panne ou une fermeture n'emporte pas la sortie.
+
+**Strava, à la main.** Le jeu ouvre le dossier et la page d'envoi de Strava, et copie la description. Il n'y a rien à régler.
+
+**Strava, en direct.** Depuis juin 2026, Strava réserve la création d'une application à ses abonnés, et chaque joueur doit avoir la sienne : ce dépôt ne contient aucune clé. Le jeu te guide : tu crées ton application sur [strava.com/settings/api](https://www.strava.com/settings/api) avec `localhost` comme domaine de rappel, tu colles le Client ID et le Client Secret, puis tu donnes ton accord dans le navigateur. Les clés restent dans le trousseau de macOS. Après une mise à jour du jeu, macOS peut redemander ton accord pour les relire.
+
+Strava n'accepte pas les images par cette voie : l'affiche et les photos s'ajoutent à la main.
 
 ## Fabriquer le jeu
 
@@ -93,6 +117,10 @@ Au tout premier lancement, l'affiche d'accueil peut rester jusqu'à une minute e
 | `Source/Massif/MsfRider`, `MsfPhysics` | le cycliste : watts, physique et caméras |
 | `Source/Massif/MsfTrainer`, `MsfFtms` | la liaison Bluetooth : home trainer et boutons |
 | `Source/Massif/MsfPilot`, `MsfGearbox` | la boîte de vitesses virtuelle, la cadence et le réglage du frein |
+| `Source/Massif/MsfArret` | l'arrêt et le départ : quand poser le pied, quand repartir |
+| `Source/Massif/MsfSeance` | le journal de la séance, son bilan et le fichier d'activité |
+| `Source/Massif/MsfFin`, `MsfPages` | la fin de séance : la question, le bilan, les photos et l'affiche |
+| `Source/Massif/MsfStrava`, `MsfEnvoi` | l'envoi sur Strava et le trousseau de macOS |
 | `Source/Massif/MsfGame` | l'affichage et l'affiche d'accueil |
 | `Source/Massif/MsfClock`, `MsfEcran` | la fluidité : horloge calée sur l'écran, mesure des images vraiment montrées |
 | `Atelier/` | les programmes C++ qui calculent les textures et les nuages, et l'essai du home trainer avec des cyclistes simulés |
@@ -109,3 +137,5 @@ Le code et les images de ce dépôt sont sous [licence MIT](LICENSE). La police 
 Unreal Engine n'est pas inclus : il s'installe à part et reste soumis à la licence d'Epic Games.
 
 Massif uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere. Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.
+
+Massif n'est lié ni à Zwift ni à Strava. Zwift est une marque de Zwift, Inc. ; Strava est une marque de Strava, Inc.

@@ -5,8 +5,8 @@ public class Massif : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] {
-			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "RenderCore", "RHI",
+			"Core", "CoreUObject", "Engine", "InputCore", "Slate", "SlateCore", "RenderCore", "RHI", "ApplicationCore", "ImageWrapper",
 			"ProceduralMeshComponent" });
-		if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.Add("CoreBluetooth"); // le home trainer
+		if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.AddRange(new string[] { "CoreBluetooth", "Security", "IOKit" }); // le home trainer, le trousseau, la batterie
 	}
 }
