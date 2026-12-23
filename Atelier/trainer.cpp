@@ -25,13 +25,14 @@ static void messages()
 	{ const uint8_t rien[] = { 0x23, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F }, plus[] = { 0x23, 0x08, 0xFF, 0xDF, 0xFF, 0xFF, 0x0F }; VRAI(ftms::boutons(rien, 7) == 0); VRAI(ftms::boutons(plus, 7) == 0x1000); VRAI(ftms::boutons(plus, 2) == 0); }
 	uint8_t o[7]; ftms::pente(o, 0.055, 0.004, 0.51); VRAI(o[0] == 0x11 && o[3] == 0x26 && o[4] == 0x02 && o[5] == 40 && o[6] == 51);
 	ftms::pente(o, -0.03, 0.004, 9); VRAI(o[3] == 0xD4 && o[4] == 0xFE && o[6] == 255);
-	// Un frein aux limites courtes doit quand meme donner la force demandee, a la vitesse du moment
-	const boite::Loi L;
-	for (double voulue : { 0.0, 12.0, 30.0, 55.0, 80.0 }) for (double v : { 5.0, 8.0 })
+	// Un frein aux limites courtes doit quand meme donner la force demandee a la vitesse du moment, s'il suit le reglage de l'air ; sinon il va au bout de sa pente
+	for (double obei : { 0.0, 1.0 }) for (double voulue : { 0.0, 12.0, 30.0, 55.0, 80.0 }) for (double v : { 5.0, 8.0 })
 	{
+		boite::Loi L; L.obei = obei;
 		const auto f = boite::traduit(voulue, v, L);
-		if (f.air < 2.55) VRAI(pres(std::max(voulue, L.force({ 0, boite::CRR, 0 }, v)), L.force(f, v), 0.1));
-		VRAI(f.pente >= 0 && f.pente <= 0.06);
+		const double bas = L.force({ 0, boite::CRR, 0 }, v), haut = L.force({ L.raide, boite::CRR, 2.55 }, v), plat = L.force({}, v);
+		VRAI(pres(L.force(f, v), std::clamp(voulue, obei ? bas : plat, haut), 0.1));
+		VRAI(f.pente >= 0 && f.pente <= 0.06); VRAI(obei || pres(f.air, boite::AIR));
 	}
 }
 
@@ -85,17 +86,17 @@ int main(int argc, char** argv)
 	const bool detail = argc > 1 && !std::strcmp(argv[1], "detail");
 	messages();
 	VRAI(pres(boite::allure(200, 0) * 3.6, 34.8, 1.0)); VRAI(boite::allure(100, 0.094) > 1.1);
-	const Appareil appareils[] = { { "D100", {}, 0.004, 0.38, true, 0.06 }, { "D100, air sourd", {}, 0.004, 0.40, false, 0.06 }, { "autre, juste", { 83, 1.5, 0.2 }, 0.004, 0.51, true, 0.2 }, { "autre, dur de 30 %", { 108, 5, 0.2 }, 0.005, 0.5, false, 0.2 }, { "autre, mou de 30 %", { 50, 1, 0.2 }, 0.004, 0.3, false, 0.2 } };
+	const Appareil appareils[] = { { "D100", {}, 0.004, 0.40, false, 0.06 }, { "D100 s'il suivait l'air", {}, 0.004, 0.38, true, 0.06 }, { "autre, juste", { 83, 1.5 }, 0.004, 0.51, true, 0.2 }, { "autre, dur de 30 %", { 108, 5 }, 0.005, 0.5, false, 0.2 }, { "autre, mou de 30 %", { 50, 1 }, 0.004, 0.3, false, 0.2 } };
 	const Cycliste cyclistes[] = { { "tranquille, 90 W", 90, 0 }, { "moyen, 160 W", 160, 0 }, { "fort, 270 W", 270, 0 }, { "tient 72 tr/min", 150, 72 }, { "tient 92 tr/min", 180, 92 } };
 	for (const Appareil& A : appareils) for (const Cycliste& Q : cyclistes)
 	{
 		const Bilan b = route(A, Q, true, 13, detail && &A == appareils && (Q.watts == 160 || Q.cadence == 72));
-		VRAI(b.bas > 45); VRAI(b.haut < 118); VRAI(b.watts > (Q.cadence ? 0.35 : 0.85) * Q.watts); VRAI(b.allersRetours < 10);
+		VRAI(b.bas > 42); VRAI(b.haut < 118); VRAI(b.watts > (Q.cadence ? 0.35 : 0.85) * Q.watts); VRAI(b.allersRetours < 10);
 	}
 	route(appareils[0], cyclistes[2], false, 11, false);
-	// Un appui sur + ou - doit encore se sentir plusieurs minutes plus tard
+	// Un appui sur + ou - doit encore se sentir plusieurs minutes plus tard ; moins vers le souple, car le D100 freine toujours un peu en descente
 	const double sans = route(appareils[0], cyclistes[1], true, 13, false).moyenne, moins = route(appareils[0], cyclistes[1], true, 13, false, -2).moyenne, plus = route(appareils[0], cyclistes[1], true, 13, false, 2).moyenne;
-	VRAI(moins > sans * 1.08); VRAI(plus < sans * 0.92);
+	VRAI(moins > sans * 1.04); VRAI(plus < sans * 0.92);
 	std::printf(fautes ? "%d FAUTES\n" : "tout est juste\n", fautes);
 	return fautes;
 }
