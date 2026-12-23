@@ -1,0 +1,16 @@
+# Prises de vue de Massif, pour Scripts/vues.sh. Une image par ligne : nom, position du cycliste, puis la camera.
+# La position T va de 0 a 15 le long de la boucle (1,95 : la plage ; 3,45 : le marche ; 4,6 : la box ; 8,95 : le col ; 13,5 : les flamboyants).
+#   cam n [f]                              camera du jeu (0 derriere, 1 de cote, 2 a la premiere personne, 3 en hauteur), avec l'affichage
+#   route T lat h  T lat h  champ          camera puis point vise : ecart a la route en metres (+ : cote mer) et hauteur
+#   velo  x y z  x y z  champ [f] [p]      camera puis point vise, par rapport au velo (avant, droite, haut)
+#   abs   x y z  x y z  champ              camera puis point vise, dans le repere de l'ile
+# f = 1 : la cycliste ; p : instant du pedalage, de 0 a 1 ; champ : angle de vue en degres.
+# En fin de ligne, « | variable valeur » change un reglage du moteur pour cette image.
+plage 1.95 cam 0
+verger 1.95 velo 2.2 1.9 1.35 0.0 0 1.05 46 1 0.13
+velo 1.95 velo 2.6 -2.2 1.25 0.0 0 0.95 46 0 0.13
+volley 2.05 route 2.06 13 1.8 2.043 36 1.5 52
+marche 3.45 route 3.452 4.5 1.7 3.440 10 1.5 58
+box 4.62 route 4.6110 12.4 1.6 4.6150 20.5 1.15 54
+flamboyants 13.55 route 13.54 -2 1.7 13.58 9 5.0 60
+col 8.95 cam 0

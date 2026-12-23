@@ -1,0 +1,19 @@
+# Fabrique par Unreal
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Content/Collections/
+Content/Developers/
+Build/**/*.PackageVersionCounter
+
+# Calcule par Scripts/textures.sh et Scripts/matieres.sh
+Art/
+Content/Materials/
+Content/Textures/
+
+# Brouillons et sorties
+Images/
+Atelier/essais/
+*.log
+.DS_Store

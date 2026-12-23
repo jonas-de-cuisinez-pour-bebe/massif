@@ -1,0 +1,74 @@
+#include "MsfEcran.h"
+#if PLATFORM_MAC
+#include "Mac/MacSystemIncludes.h"
+#include <atomic>
+#import <QuartzCore/CAMetalLayer.h>
+#import <Metal/Metal.h>
+#import <objc/runtime.h>
+
+namespace
+{
+	// Tableau fixe, sans verrou ni destructeur : macOS peut encore dater une image pendant que le jeu se ferme.
+	constexpr int32 Room = 16384;
+	double Shown[Room];
+	std::atomic<int32> Count{ 0 }, Unseen{ 0 };
+	std::atomic<bool> bFront{ false };
+	IMP Before = nullptr;
+
+	id Next(id Self, SEL Cmd)
+	{
+		id D = ((id (*)(id, SEL))Before)(Self, Cmd);
+		if (D)
+		{
+			[(id<MTLDrawable>)D addPresentedHandler:^(id<MTLDrawable> X)
+			{
+				const double T = X.presentedTime;
+				if (T <= 0) { ++Unseen; return; }
+				const int32 K = Count++;
+				if (K < Room) Shown[K] = T;
+			}];
+		}
+		return D;
+	}
+}
+
+double MsfEcran::Hz() { const double F = [NSScreen mainScreen].maximumFramesPerSecond; return F >= 30 ? F : 60; }
+
+bool MsfEcran::Front()
+{
+	dispatch_async(dispatch_get_main_queue(), ^{
+		bool bSeen = false;
+		if (NSApp.active) for (NSWindow* W in NSApp.windows) bSeen |= W.visible && W.onActiveSpace && (W.occlusionState & NSWindowOcclusionStateVisible) != 0;
+		bFront = bSeen;
+	});
+	return bFront;
+}
+
+void MsfEcran::Start()
+{
+	if (Before) return;
+	Method M = class_getInstanceMethod(NSClassFromString(@"CAMetalLayer"), @selector(nextDrawable));
+	if (M) Before = method_setImplementation(M, (IMP)Next);
+}
+
+void MsfEcran::Reset() { Count = 0; Unseen = 0; }
+
+FString MsfEcran::Report()
+{
+	const int32 Num = FMath::Min(Count.load(), Room);
+	if (Num < 2) return TEXT("fenetre cachee");
+	TArray<double> T(Shown, Num);
+	T.Sort();
+	const double F = Hz();
+	int32 Missed = 0;
+	double Worst = 0;
+	for (int32 K = 1; K < Num; ++K) { const double G = T[K] - T[K - 1]; Missed += FMath::Max(0, FMath::RoundToInt32(G * F) - 1); Worst = FMath::Max(Worst, G); }
+	return FString::Printf(TEXT("ecran %.0f Hz : %d images en %.1f s, %d rafraichissements manques, pire %.0f ms"), F, Num, T.Last() - T[0], Missed, Worst * 1000);
+}
+#else
+double MsfEcran::Hz() { return 60; }
+bool MsfEcran::Front() { return true; }
+void MsfEcran::Start() {}
+void MsfEcran::Reset() {}
+FString MsfEcran::Report() { return FString(); }
+#endif
