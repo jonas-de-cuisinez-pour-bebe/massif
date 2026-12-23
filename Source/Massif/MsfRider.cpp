@@ -1,6 +1,7 @@
 #include "MsfRider.h"
 #include "MsfClock.h"
 #include "MsfEcran.h"
+#include "MsfExport.h"
 #include "MsfIsland.h"
 #include "MsfPeople.h"
 #include "MsfPhysics.h"
@@ -32,9 +33,9 @@
 #include "ShaderCompiler.h"
 #endif
 
-static constexpr int32 PoseCount = 32; // un tour de pedale ; M_Corps fait le chemin entre deux poses
 static constexpr int32 DownCount = 6, PushCount = 6, RestCount = 4; // poser le pied ; s'elancer ; se redresser, respirer, regarder la vue, regarder le guidon
-static constexpr int32 CastCount = PoseCount + DownCount + PushCount + RestCount;
+static int32 PoseCount() { return MsfExport::On() ? 16 : 32; } // un tour de pedale ; M_Corps fait le chemin entre deux poses. Le navigateur en telecharge deux fois moins
+static int32 CastCount() { return PoseCount() + DownCount + PushCount + RestCount; }
 static constexpr double Lane = 1.6; // on roule a droite
 
 /** Journal et fichier a la fois : l'application finale n'ecrit pas de journal. */
@@ -114,23 +115,25 @@ bool AMsfRider::Load()
 	Doing = TEXT("On gonfle les pneus");
 	UMaterialInterface* M = Island->Mat(TEXT("M_Objets"));
 	if (!Studio.Step(this, Island->Mat(TEXT("M_Corps")), Poses)) { Progress = 0.82 + 0.18 * Studio.Progress(); return false; }
-	for (int32 K = 0; K < 2; ++K) { FMsfMesh B; MsfPeople::Bike(B, Kit(K == 1)); Bikes[K] = B.Build(this, M); }
+	for (int32 K = 0; K < 2; ++K) { FMsfMesh B; MsfPeople::Bike(B, Kit(K == 1)); Bikes[K] = B.Build(this, M); if (MsfExport::On()) MsfExport::Card(TEXT("velos"), MsfExport::Shape(B)); }
 	FMsfMesh W;
 	MsfPeople::Wheel(W);
 	UStaticMesh* Wh = W.Build(this, M);
+	if (MsfExport::On()) MsfExport::Set(TEXT("roue"), MsfExport::Shape(W));
 	for (UStaticMeshComponent* C : Wheels) C->SetStaticMesh(Wh);
 	Wheels[0]->SetRelativeLocation(MsfPeople::RearAxle);
 	Wheels[1]->SetRelativeLocation(MsfPeople::FrontAxle);
 	Dress();
 	Progress = 1; Doing = TEXT("En selle !");
+	if (MsfExport::On()) Export();
 	if (bTour) Note(FString::Printf(TEXT("baigneuses : %d en une-piece, %d en deux-pieces"), Island->Bathers[0], Island->Bathers[1]));
 	return true;
 }
 
 void AMsfRider::Dress()
 {
-	if (Poses.Num() < 2 * CastCount) return;
-	Body->SetStaticMesh(Poses[bWoman ? CastCount : 0]);
+	if (Poses.Num() < 2 * CastCount()) return;
+	Body->SetStaticMesh(Poses[bWoman ? CastCount() : 0]);
 	Bike->SetStaticMesh(Bikes[bWoman ? 1 : 0]);
 }
 
@@ -195,7 +198,7 @@ void AMsfRider::BeginPlay()
 	for (int32 K = 0; K < 2; ++K)
 	{
 		const corps::Look L = Kit(K == 1);
-		for (int32 I = 0; I < PoseCount; ++I) { const double A = double(I) / PoseCount, B = double((I + 1) % PoseCount) / PoseCount; Studio.Shots.Add({ L, corps::pedalage(L, A), corps::pedalage(L, B), 1.0, corps::DEBOUT, A, B }); }
+		for (int32 I = 0; I < PoseCount(); ++I) { const double A = double(I) / PoseCount(), B = double((I + 1) % PoseCount()) / PoseCount(); Studio.Shots.Add({ L, corps::pedalage(L, A), corps::pedalage(L, B), 1.0, corps::DEBOUT, A, B }); }
 		auto Step = [&](const corps::Halte& A, const corps::Halte& B) { Studio.Shots.Add({ L, A.q, B.q, 1.0, corps::DEBOUT, A.tour, B.tour }); };
 		for (int32 I = 0; I < DownCount; ++I) Step(corps::halte(L, double(I) / DownCount), corps::halte(L, double(I + 1) / DownCount));
 		for (int32 I = 0; I < PushCount; ++I) Step(corps::elance(L, double(I) / PushCount), corps::elance(L, double(I + 1) / PushCount));
@@ -259,7 +262,7 @@ void AMsfRider::BeginPlay()
 	if (FParse::Value(FCommandLine::Get(), TEXT("boucle="), Seconds)) { Lap = FMsfIsland::Get().Length() / FMath::Max(20, Seconds); Goto(0.02); }
 	MsfEcran::Start();
 	// Le moteur a ouvert une fenetre ; le plein ecran attend que le jeu soit au premier plan (demande trop tot, macOS ne repond jamais et tout se fige).
-	bPlay = !bMeasure && !bTour && !bKeys && !bCues && Lap <= 0;
+	bPlay = !bMeasure && !bTour && !bKeys && !bCues && Lap <= 0 && !MsfExport::On();
 	if (bPlay && !bForced)
 	{
 		bWide = true;
@@ -361,8 +364,8 @@ void AMsfRider::Place()
 	const FMsfIsland& I = FMsfIsland::Get();
 	FRotator R = I.Dir(S).Rotation();
 	// Quelle silhouette, et ou en est-elle de son geste ? Le velo penche avec elle.
-	const double Turn = Stance.tour * PoseCount;
-	int32 K = FMath::FloorToInt32(Turn) % PoseCount;
+	const double Turn = Stance.tour * PoseCount();
+	int32 K = FMath::FloorToInt32(Turn) % PoseCount();
 	double Part = FMath::Frac(Turn), Tilt = 0.7 * FMath::Sin(Stance.tour * UE_DOUBLE_TWO_PI) * FMath::Clamp(Stance.allure * 1.5, 0.0, 1.0);
 	auto Along = [&](const TArray<double>& T, int32 From, double G)
 	{
@@ -370,11 +373,11 @@ void AMsfRider::Place()
 		const int32 J = FMath::Min(FMath::FloorToInt32(X), T.Num() - 2);
 		K = From + J; Part = X - J; Tilt = FMath::Lerp(T[J], T[J + 1], Part);
 	};
-	if (Stance.etat == arret::POSE_LE_PIED) Along(DownTilt, PoseCount, Stance.geste);
-	else if (Stance.etat == arret::S_ELANCE) Along(PushTilt, PoseCount + DownCount, Stance.geste);
+	if (Stance.etat == arret::POSE_LE_PIED) Along(DownTilt, PoseCount(), Stance.geste);
+	else if (Stance.etat == arret::S_ELANCE) Along(PushTilt, PoseCount() + DownCount, Stance.geste);
 	else if (Stance.immobile())
 	{
-		constexpr int32 Rest = PoseCount + DownCount + PushCount;
+		const int32 Rest = PoseCount() + DownCount + PushCount;
 		const bool bUp = Stance.redresse >= 1;
 		K = bUp ? Rest + 1 + Whim : Rest;
 		Part = bUp ? Fidget() : FMath::SmoothStep(0.0, 1.0, Stance.redresse);
@@ -383,7 +386,7 @@ void AMsfRider::Place()
 	R.Roll = FMath::RadiansToDegrees(Lean) + Tilt;
 	SetActorLocationAndRotation((I.At(S) + I.Right(S) * Lane + FVector(0, 0, FMsfIsland::VergeZ(Lane) + 0.005)) * 100, R);
 	for (UStaticMeshComponent* W : Wheels) W->SetRelativeRotation(FQuat(FVector::RightVector, Spin));
-	UStaticMesh* P = Poses[(bWoman ? CastCount : 0) + K];
+	UStaticMesh* P = Poses[(bWoman ? CastCount() : 0) + K];
 	if (Body->GetStaticMesh() != P) Body->SetStaticMesh(P);
 	Body->SetCustomPrimitiveDataFloat(0, float(Part));
 }

@@ -82,6 +82,7 @@ private:
 	void DressPeople();
 	void BuildPlants();
 	void BuildPeers();
+	void Export() const; // MsfExport.cpp
 
 	UStaticMesh* Model(TFunctionRef<void(FMsfMesh&)> Fn, const TCHAR* Material = TEXT("M_Objets"));
 	UStaticMeshComponent* Put(UStaticMesh* Mesh, const FTransform& X, double Cull = 0, bool bShadow = true, USceneComponent* Parent = nullptr);

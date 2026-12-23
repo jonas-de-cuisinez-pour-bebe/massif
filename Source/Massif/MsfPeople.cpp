@@ -1,4 +1,5 @@
 #include "MsfPeople.h"
+#include "MsfExport.h"
 #include "Async/Async.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
@@ -173,10 +174,10 @@ void MsfPeople::Sculpt(FMsfMesh& Near, FMsfMesh& Far, const FShot& S)
 	C.ossature(X); E.ossature(Y); corps::Corps::accorde(X, Y);
 	C.construire(S.Quality);
 	corps::Allege A(C.out);
-	const bool bBike = S.L.tenue == corps::VELO;
-	A.jusqua(bBike ? 6000 : 3500, bBike ? 15000 : 9000, bBike ? 0.055 : 0.09);
+	const bool bBike = S.L.tenue == corps::VELO, bWeb = MsfExport::On(); // le navigateur telecharge les corps : on les lui donne plus legers
+	if (bWeb) A.jusqua(bBike ? 4000 : 1800, bBike ? 6500 : 2700, bBike ? 0.09 : 0.16); else A.jusqua(bBike ? 6000 : 3500, bBike ? 15000 : 9000, bBike ? 0.055 : 0.09);
 	Pour(Near, A.rendre(C), X, Y);
-	A.jusqua(500, bBike ? 1600 : 1300, 0);
+	A.jusqua(bWeb ? 350 : 500, bWeb ? 600 : bBike ? 1600 : 1300, 0);
 	Pour(Far, A.rendre(C), X, Y);
 	for (FMsfMesh* M : { &Near, &Far })
 	{
@@ -354,7 +355,7 @@ bool MsfPeople::FStudio::Step(UObject* Outer, UMaterialInterface* Mat, TArray<TO
 		Kept = MakeShared<TArray<FMsfMesh>, ESPMode::ThreadSafe>();
 		Kept->SetNum(Total * 2);
 		TArray64<uint8> Raw;
-		if (!Name.IsEmpty() && FFileHelper::LoadFileToArray(Raw, *File(), FILEREAD_Silent) && Raw.Num() > 64)
+		if (!Name.IsEmpty() && !MsfExport::On() && FFileHelper::LoadFileToArray(Raw, *File(), FILEREAD_Silent) && Raw.Num() > 64)
 		{
 			// En tete : date du programme, nombre de modeles, puis la place de chacun.
 			const int64* Head = reinterpret_cast<const int64*>(Raw.GetData());
@@ -378,7 +379,8 @@ bool MsfPeople::FStudio::Step(UObject* Outer, UMaterialInterface* Mat, TArray<TO
 	int64 Tris = 0;
 	for (int32 I = 0; I < Total; ++I) Tris += (*Kept)[I * 2].T.Num() / 3;
 	UE_LOG(LogTemp, Display, TEXT("MSF %s : %d poses, %.2f M triangles, %.1f s%s"), *Name, Total, Tris / 1e6, Time, bRead ? TEXT(" (disque)") : TEXT(""));
-	if (!bRead && !Name.IsEmpty())
+	if (MsfExport::On()) MsfExport::Bodies(Name, *Kept);
+	else if (!bRead && !Name.IsEmpty())
 		Async(EAsyncExecution::Thread, [Keep = Kept, Path = File(), When = Stamp()]()
 		{
 			TArray<TArray64<uint8>> Part;

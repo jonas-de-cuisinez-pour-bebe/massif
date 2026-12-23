@@ -11,6 +11,8 @@ namespace Msf
 	double Smooth(double A, double B, double X);
 }
 
+namespace MsfExport { void Island(); }
+
 /** Geographie de Massif : contour de l'ile, volcan, route. En metres, Z = altitude. */
 class FMsfIsland
 {
@@ -54,6 +56,7 @@ public:
 	static TConstArrayView<FFlat> Flats();
 
 private:
+	friend void MsfExport::Island();
 	FMsfIsland();
 	static double Land(double X, double Y);
 	int32 AngleIndex(double X, double Y) const;

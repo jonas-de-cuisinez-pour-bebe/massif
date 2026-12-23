@@ -121,6 +121,7 @@ private:
 	seance::Instant Here() const;
 	void Play(double Real);
 	void Doze(double Real);
+	void Export(); // MsfExport.cpp
 	void FullScreen();
 	void Keys(double Real);
 	void Diary(double Real, bool bEnd = false);

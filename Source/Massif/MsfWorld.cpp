@@ -1,4 +1,5 @@
 #include "MsfWorld.h"
+#include "MsfExport.h"
 #include "MsfIsland.h"
 #include "MsfModels.h"
 #include "MsfPhysics.h"
@@ -102,6 +103,7 @@ UStaticMesh* AMsfWorld::Model(TFunctionRef<void(FMsfMesh&)> Fn, const TCHAR* Mat
 	Fn(M);
 	UStaticMesh* R = M.Build(this, Mat(Material));
 	Meshes.Add(R);
+	if (MsfExport::On()) MsfExport::Model(R, M, Material);
 	return R;
 }
 
@@ -116,6 +118,7 @@ UStaticMeshComponent* AMsfWorld::Put(UStaticMesh* Mesh, const FTransform& X, dou
 	if (Cull > 0) C->SetCullDistance(Cull * 100);
 	C->SetWorldPositionOffsetDisableDistance(12000);
 	C->RegisterComponent();
+	if (MsfExport::On()) MsfExport::Place(C, Mesh, X, Cull, bShadow, Parent);
 	return C;
 }
 
@@ -148,6 +151,14 @@ static double Dune(const FMsfIsland& I, double X, double Y)
 	const FVector P = I.Pt(Q), R = I.Right(Q * I.Step());
 	const bool bSea = (X - P.X) * R.X + (Y - P.Y) * R.Y > 0;
 	return FMath::Max(Low * (bSea || D > 20 ? 1.0 : 0.0), K * (bSea ? 1.0 : 1 - Smooth(4.5, 12, D)));
+}
+
+/** Pour la version navigateur : une dalle de relief, un troncon de route ou un quartier de mer, tel qu'il part a la carte graphique. */
+static void Keep(const TCHAR* List, const TArray<FVector>& Vs, const TArray<FVector>& Ns, const TArray<int32>& Tris, const TArray<FVector2D>& U0, const TArray<FVector2D>& U1, const TArray<FLinearColor>& Cs)
+{
+	if (!MsfExport::On()) return;
+	using MsfExport::Lay;
+	MsfExport::Card(List, FString::Printf(TEXT("{\"p\":%s,\"n\":%s,\"t\":%s,\"u0\":%s,\"u1\":%s,\"c\":%s}"), *Lay(Vs), *Lay(Ns), *Lay(Tris), *Lay(U0), *Lay(U1), *Lay(Cs)));
 }
 
 static double Ocre(double T, double D)
@@ -195,6 +206,7 @@ void AMsfWorld::BuildTerrain()
 			M->CreateMeshSection_LinearColor(0, Vs, Tris, Ns, U0, U1, U1, U1, Cs, Ts, false, false);
 			M->SetMaterial(0, Mat(TEXT("M_Sol")));
 			M->SetCastFarShadow(true);
+			Keep(TEXT("sol"), Vs, Ns, Tris, U0, U1, Cs);
 		}
 	// Lac de lave au fond du cratere
 	const FVector V = FMsfIsland::Volcano();
@@ -254,6 +266,7 @@ void AMsfWorld::BuildRoad()
 		M->CreateMeshSection_LinearColor(0, Vs, Tris, Ns, U0, U1, U2, U2, Cs, Ts, false, false);
 		M->SetMaterial(0, Mat(TEXT("M_Sol")));
 		M->SetCastShadow(false);
+		Keep(TEXT("route"), Vs, Ns, Tris, U0, U1, Cs);
 	}
 }
 
@@ -285,6 +298,7 @@ void AMsfWorld::BuildSea()
 		M->CreateMeshSection_LinearColor(0, Vs, Tris, Ns, U, Cs, Ts, false, false);
 		M->SetMaterial(0, Mat(TEXT("M_Mer")));
 		M->SetCastShadow(false);
+		Keep(TEXT("mer"), Vs, Ns, Tris, U, U, Cs);
 	}
 }
 
@@ -557,8 +571,8 @@ void AMsfWorld::BuildPeople()
 		const corps::Look Lk = L(K ? 53 : 50, K == 0, VELO);
 		FMsfPeer P;
 		FMsfClip C;
-		C.First = Studio.Shots.Num(); C.Count = PeerPoses;
-		for (int32 J = 0; J < PeerPoses; ++J) { const double T = double(J) / PeerPoses; const double T1 = double((J + 1) % PeerPoses) / PeerPoses; Studio.Shots.Add({ Lk, pedalage(Lk, T), pedalage(Lk, T1), 1.15, DEBOUT, T, T1 }); }
+		C.First = Studio.Shots.Num(); C.Count = MsfExport::On() ? PeerPoses / 2 : PeerPoses;
+		for (int32 J = 0; J < C.Count; ++J) { const double T = double(J) / C.Count; const double T1 = double((J + 1) % C.Count) / C.Count; Studio.Shots.Add({ Lk, pedalage(Lk, T), pedalage(Lk, T1), 1.15, DEBOUT, T, T1 }); }
 		P.Clip = Clips.Add(C);
 		P.Root = NewObject<USceneComponent>(this); P.Root->SetupAttachment(RootComponent); P.Root->RegisterComponent();
 		P.Body = Put(nullptr, FTransform::Identity, 600, true, P.Root);
@@ -610,6 +624,12 @@ void AMsfWorld::BuildPlants()
 			C->SetupAttachment(RootComponent);
 			C->RegisterComponent();
 			S.H.Add(C);
+			if (MsfExport::On())
+			{
+				const FString Far = Screen > 0 ? MsfExport::Shape(F[K]) : FString(TEXT("null"));
+				MsfExport::Card(TEXT("plantes"), FString::Printf(TEXT("{\"espece\":%d,\"variante\":%d,\"rayon\":%s,\"loin\":%s,\"ecran\":%s,\"ombre\":%d,\"proche\":%s,\"lointain\":%s}"),
+					Sp.Num(), K, *MsfExport::Num(Radius), *MsfExport::Num(Cull), *MsfExport::Num(Screen), int32(bShadow), *MsfExport::Shape(N[K]), *Far));
+			}
 			if (K == 0) UE_LOG(LogTemp, Display, TEXT("MSF plante %d : %d triangles, au loin %d"), Sp.Num(), (N[K].T.Num() + N[K].F.Num()) / 3, (F[K].T.Num() + F[K].F.Num()) / 3);
 		}
 		S.X.SetNum(Variants);
@@ -751,7 +771,15 @@ void AMsfWorld::BuildPlants()
 	for (int32 K = 0; K < Sp.Num(); ++K)
 	{
 		int32 N = 0;
-		for (int32 V = 0; V < Sp[K].H.Num(); ++V) { N += Sp[K].X[V].Num(); Sp[K].H[V]->AddInstances(Sp[K].X[V], false); }
+		for (int32 V = 0; V < Sp[K].H.Num(); ++V)
+		{
+			N += Sp[K].X[V].Num();
+			Sp[K].H[V]->AddInstances(Sp[K].X[V], false);
+			if (!MsfExport::On()) continue;
+			TArray<double> L; // place, tour, taille
+			for (const FTransform& X : Sp[K].X[V]) { const FVector P = X.GetLocation(); L.Append({ P.X, P.Y, P.Z, X.Rotator().Yaw, X.GetScale3D().X }); }
+			MsfExport::Card(TEXT("exemplaires"), MsfExport::Lay(L));
+		}
 		UE_LOG(LogTemp, Display, TEXT("MSF plante %d : %d exemplaires"), K, N);
 	}
 	UE_LOG(LogTemp, Display, TEXT("MSF %d plantes"), Count);
@@ -777,7 +805,7 @@ bool AMsfWorld::Load()
 	case 1: BuildScenery(); break;
 	case 2: BuildPeople(); BuildPlants(); break;
 	case 3: if (!Studio.Step(this, Mat(TEXT("M_Corps")), Bodies)) return false; break;
-	case 4: DressPeople(); break;
+	case 4: DressPeople(); if (MsfExport::On()) Export(); break;
 	default: return true;
 	}
 	UE_LOG(LogTemp, Display, TEXT("MSF etape %d : %.2f s"), Stage, FPlatformTime::Seconds() - T0);
@@ -875,9 +903,9 @@ void AMsfWorld::Tick(float Dt)
 		Rt.Roll = FMath::RadiansToDegrees(P.Lean);
 		P.Root->SetWorldLocationAndRotation((I.At(P.S) + I.Right(P.S) * P.Lat + FVector(0, 0, FMsfIsland::VergeZ(P.Lat) + 0.005)) * 100, Rt);
 		for (UStaticMeshComponent* W : P.Wheel) W->SetRelativeRotation(FQuat(FVector::RightVector, P.Angle));
-		const int32 Id = FMath::FloorToInt32(P.Crank * PeerPoses) % PeerPoses;
+		const int32 Turn = Clips[P.Clip].Count, Id = FMath::FloorToInt32(P.Crank * Turn) % Turn;
 		if (FVector::DistSquared(P.Root->GetComponentLocation(), Eye) > FMath::Square(30000.0)) continue;
 		P.Body->SetStaticMesh(Clips[P.Clip].Meshes[Id]);
-		P.Body->SetCustomPrimitiveDataFloat(0, float(FMath::Frac(P.Crank * PeerPoses)));
+		P.Body->SetCustomPrimitiveDataFloat(0, float(FMath::Frac(P.Crank * Turn)));
 	}
 }
