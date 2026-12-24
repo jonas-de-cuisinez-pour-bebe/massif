@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { ouvre } from './chrome.mjs';
 const sortie = process.argv[2], base = process.env.MASSIF ?? 'http://localhost:8791', attend = s => new Promise(r => setTimeout(r, s * 1000)); if (sortie) mkdirSync(sortie, { recursive: true });
-const SECRET = '0123456789abcdef0123456789abcdef01234567', recu = [], etat = { uploads: 201, jetons: 200, faute: null, tours: 0, accord: 'read,activity:write', refuse: false };
+const SECRET = '0123456789abcdef0123456789abcdef01234567', recu = [], etat = { uploads: 201, jetons: 200, faute: null, tours: 0, trous: 0, accord: 'read,activity:write', refuse: false };
 const S = createServer(async (q, r) => {
   let corps = ''; for await (const d of q) corps += d.toString('latin1');
   const u = new URL(q.url, 'http://a'), json = (code, o) => { r.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(o)); };
@@ -11,9 +11,9 @@ const S = createServer(async (q, r) => {
   if (q.method === 'OPTIONS') { r.writeHead(200, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS', 'access-control-allow-headers': q.headers['access-control-request-headers'] ?? '' }); return r.end(); }
   if (u.pathname === '/oauth/authorize') { const v = new URL(u.searchParams.get('redirect_uri')); v.searchParams.set('state', u.searchParams.get('state')); if (etat.refuse) v.searchParams.set('error', 'access_denied'); else { v.searchParams.set('code', 'invente'); v.searchParams.set('scope', etat.accord); } r.writeHead(302, { location: v.href }); return r.end(); }
   if (u.pathname === '/oauth/token') return json(etat.jetons, etat.jetons === 200 ? { access_token: 'jeton-invente', refresh_token: 'reprise-inventee', expires_at: Math.floor(Date.now() / 1000) + 21600 } : { message: 'Bad Request' });
-  if (u.pathname === '/oauth/deauthorize') return json(200, {});
+  if (u.pathname === '/oauth/revoke') { r.writeHead(200, { 'access-control-allow-origin': '*' }); return r.end(); }
   if (u.pathname === '/api/v3/uploads') { etat.tours = 0; return json(etat.uploads, etat.uploads === 201 ? { id: 77, id_str: '77', error: null, status: 'Your activity is still being processed.', activity_id: null } : { message: 'non' }); }
-  if (u.pathname === '/api/v3/uploads/77') { ++etat.tours; return json(200, { id: 77, id_str: '77', error: etat.tours > 1 ? etat.faute : null, activity_id: etat.tours > 1 && !etat.faute ? 4242 : null }); }
+  if (u.pathname === '/api/v3/uploads/77') { if (etat.trous-- > 0) return json(503, {}); ++etat.tours; return json(200, { id: 77, id_str: '77', error: etat.tours > 1 ? etat.faute : null, activity_id: etat.tours > 1 && !etat.faute ? 4242 : null }); }
   json(404, {});
 });
 await new Promise(ok => S.listen(0, '127.0.0.1', ok));
@@ -48,8 +48,11 @@ try {
   etat.faute = '77.tcx duplicate of activity 1234'; await publie(); dit('déjà là : pas de doublon', await etape(7) && (await c.dit(`${F}.deja+${F}.adresse`)) === `true${faux}/activities/1234`);
   etat.faute = 'The file is malformed.'; await publie(); dit('fichier refusé', await etape(8) && (await c.dit(F + '.pourquoi')).includes("pas su lire")); await attend(0.3); await photo('s7_echec'); etat.faute = null;
   for (const [code, mot] of [[429, "quart d'heure"], [403, 'refuse'], [503, 'en panne']]) { etat.uploads = code; await publie(); dit(`réponse ${code}`, await etape(8) && (await c.dit(F + '.pourquoi')).includes(mot)); }
+  etat.uploads = 500; await publie(); dit('une panne', await etape(8) && (await c.dit(F + '.pourquoi')).includes('en panne')); etat.uploads = 201; etat.trous = 2; await vas('reessayer'); dit('Réessayer : en ligne, malgré deux trous dans le suivi', await etape(7, 15000) && etat.trous < 0);
   etat.uploads = 401; await publie(); dit('accord retiré : on relie à nouveau', await etape(2) && !(await c.dit(`${F}.cles.reprise`)));
   await c.dit(`${F}.cles.reprise='r'; ${F}.cles.jusqua=0; ${F}.base='http://localhost:9'`); await publie(); dit('réseau coupé', await etape(8) && (await c.dit(F + '.pourquoi')).includes('vérifie le réseau'));
+  await c.dit(`${F}.base='${faux}'; ${F}.cles={numero:'12345',secret:'${SECRET}',reprise:'reprise-inventee'}; ${F}.retient(); ${F}.range()`); await vas('delier'); await attend(0.4); const o = recu.findLast(x => x.chemin === '/oauth/revoke' && x.methode === 'POST');
+  dit("Oublier mes clés : l'accord est retiré, rien ne reste ici", o?.entetes.authorization === 'Basic ' + Buffer.from(`12345:${SECRET}`).toString('base64') && new URLSearchParams(o.corps).get('token') === 'reprise-inventee' && await etape(1) && await c.dit("localStorage.getItem('massif.strava')===null"), JSON.stringify(o ?? null));
   await c.dit(`${F}.muet=true`); const n = recu.length; await publie(); await attend(0.3); dit("le cycliste imaginaire n'envoie rien", recu.length === n && (await c.dit(F + '.pourquoi')).includes('imaginaire'));
 } catch (e) { ++rate; console.log(String(e.stack ?? e)); }
 const J = c.journal.filter(x => !/status of (4|5)\d\d|ERR_/.test(x)); if (J.length) { ++rate; console.log('--- console\n' + J.slice(0, 8).join('\n')); }

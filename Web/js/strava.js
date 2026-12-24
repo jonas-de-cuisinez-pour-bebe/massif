@@ -12,7 +12,11 @@ export class Facteur {
   retient() { this.garde.ecrit('strava', this.cles); }
   /** Une nouvelle séance : l'envoi de la précédente est oublié. */
   commence(muet) { this.muet = muet; this.cles = this.garde.lit('strava') ?? {}; this.range(); }
-  oublie() { const { jeton } = this.cles; this.cles = {}; this.garde.ecrit('strava', null); this.range(); if (jeton && !this.muet) this.demande('/oauth/deauthorize', { method: 'POST', body: new URLSearchParams({ access_token: jeton }) }); }
+  /** Oublie tout, et retire l'accord chez Strava. */
+  oublie() {
+    const { numero, secret, reprise } = this.cles; this.cles = {}; this.garde.ecrit('strava', null); this.range();
+    if (reprise && !this.muet) this.demande('/oauth/revoke', { method: 'POST', headers: { Authorization: 'Basic ' + btoa(`${numero}:${secret}`) }, body: new URLSearchParams({ token: reprise, token_type_hint: 'refresh_token' }) });
+  }
   /** Un numéro d'application (des chiffres) ou un secret (quarante signes) dans ce texte ? */
   prend(brut) {
     const t = brut.replace(/\s+/g, ''), secret = /^[0-9a-f]{40}$/i.test(t);
