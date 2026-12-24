@@ -153,6 +153,10 @@ export class Ecran {
     if (fin.aLaMain) {
       pas(1, "Dans la page de Strava qui vient de s'ouvrir, choisis le fichier seance.tcx : il est dans tes téléchargements."); pas(2, 'Écris le titre qui te plaît et colle la description : elle est déjà copiée.'); pas(3, "Une fois la sortie enregistrée, modifie-la et glisse l'affiche et les photos tout en bas, dans le cadre « Support ».");
       p(fin.texte(), 16.5, 0, 'doux copie');
+    } else if (!fin.direct && !strava.CHEZ_LUI) {
+      p("Massif te donne le fichier de ta sortie, ouvre la page d'envoi de Strava et copie la description. Tu déposes le fichier. Rien à régler.", 24, 18);
+      p("Tu glisses ensuite toi-même l'affiche et les photos : Strava ne les accepte pas autrement.", 21.5, 18);
+      p("L'envoi direct demande une clé secrète. Par prudence, il n'existe que dans la version à lancer sur ton ordinateur.", 17, 0, 'doux');
     } else if (!fin.direct) {
       h('Envoi direct'); p('Massif envoie la sortie tout seul, avec son titre et sa description. À régler une seule fois : il faut un abonnement Strava et cinq minutes.', 21.5, 16);
       h('À la main'); p("Massif te donne le fichier de ta sortie, ouvre la page d'envoi de Strava et copie la description. Tu déposes le fichier. Rien à régler.", 21.5, 16);

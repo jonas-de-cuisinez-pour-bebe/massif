@@ -3,6 +3,8 @@ export const RIEN = 0, CLES = 1, COMPTE = 2, NAVIGATEUR = 3, PRET = 4, ENVOI = 5
 const attend = s => new Promise(r => setTimeout(r, s * 1000)), hasard = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 /** La page qui reçoit la réponse de Strava ; son domaine est celui à donner comme « domaine de rappel ». */
 export const RETOUR = () => new URL('strava.html', document.baseURI).href;
+/** L'envoi direct demande au joueur sa clé secrète : on ne la réclame que si la page vient de son propre ordinateur, jamais depuis un site public. */
+export const CHEZ_LUI = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 export class Facteur {
   /** garde : là où les clés sont retenues, { lit(nom), ecrit(nom, valeur) } ; muet : cycliste imaginaire, rien ne part. */

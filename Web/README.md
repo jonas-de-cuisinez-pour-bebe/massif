@@ -6,15 +6,21 @@ La même île, sans rien installer : une page web de moins de 25 Mo. Le monde n'
 
 ## Jouer
 
-Il faut Chrome ou Edge pour le home trainer : Safari et Firefox n'ont pas le Bluetooth. Au clavier, le jeu marche aussi dans Safari.
+**<https://jonas-de-cuisinez-pour-bebe.github.io/massif/>**
+
+Il faut un ordinateur, et Chrome ou Edge pour le home trainer : Safari et Firefox n'ont pas le Bluetooth. Au clavier, le jeu marche aussi dans Safari.
 
 Essayé sur un MacBook Air M5, avec Chrome et avec le moteur de Safari. Dans Chrome, un tour complet de l'île donne 60 images par seconde, sans une seule en retard. Firefox, Edge et les autres ordinateurs n'ont pas été essayés.
+
+Pour lancer le jeu depuis ton ordinateur, avec [Node.js](https://nodejs.org) :
 
 ```bash
 node Web/outils/sert.mjs
 ```
 
 Puis ouvre <http://localhost:8791/>. Tout est fait de fichiers simples : n'importe quel hébergement en HTTPS convient aussi.
+
+**Strava.** L'envoi direct demande la clé secrète de ton application Strava. Le jeu ne la réclame que lancé depuis ton ordinateur. Sur la page publique, il prépare le fichier et la description, et tu les déposes toi-même.
 
 Les touches sont celles du jeu, plus **R** pour relier le home trainer.
 
@@ -24,21 +30,25 @@ Pas encore essayé avec un vrai home trainer : seulement avec un faux, qui envoi
 
 Chrome oublie l'appareil dès que la page se ferme : il faut refaire ce geste à chaque ouverture. En cours de séance, le jeu se reconnecte seul. Pour s'en passer, un réglage expérimental existe : « Use the new permissions backend for Web Bluetooth », dans `chrome://flags`. Le jeu sait s'en servir, mais ce réglage n'a pas été essayé non plus.
 
-**Sans vélo sous la main**, un cycliste imaginaire fait l'essai : <http://localhost:8791/?trainer=160>. Avec `&pauses=20:29:35`, il s'arrête à la vingtième seconde, repart à la vingt-neuvième et s'arrête à la trente-cinquième.
+**Sans vélo sous la main**, un cycliste imaginaire fait l'essai : <https://jonas-de-cuisinez-pour-bebe.github.io/massif/?trainer=160>. Avec `&pauses=20:29:35`, il s'arrête à la vingtième seconde, repart à la vingt-neuvième et s'arrête à la trente-cinquième.
 
 ## Ce qui change
 
 | | Version Unreal | Navigateur |
 |---|---|---|
 | Fin de séance | un dossier dans Images | « Télécharger la sortie » donne un seul fichier zip : affiche, photos, `seance.tcx`, description |
-| Clés Strava | trousseau de macOS | dans ce navigateur, sur cet ordinateur |
+| Clés Strava | trousseau de macOS | dans ce navigateur, et seulement si le jeu est lancé depuis ton ordinateur |
 | Sortie interrompue | fichier enregistré chaque minute | gardée dans le navigateur, proposée à la prochaine ouverture ; les trois dernières au plus |
 | Onglet caché | | la sortie continue, sans rien dessiner |
 | Netteté | fixe | mesurée à l'ouverture, puis elle s'adapte pour garder 60 images par seconde |
 | Image | une ombre douce au fond des recoins | la même lumière et les mêmes couleurs, sans cette ombre |
 | Batterie faible | | sous 20 %, Chrome limite toutes les pages à 30 images par seconde : branche l'ordinateur |
 
-Rien ne part ailleurs que chez Strava, et seulement si tu le demandes.
+Rien ne part ailleurs que chez Strava, et seulement si tu le demandes. GitHub, qui héberge la page publique, [note l'adresse IP des visiteurs](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) pour sa sécurité.
+
+## La mise en ligne
+
+À chaque envoi sur GitHub qui touche `Web/`, [un automatisme](../.github/workflows/page.yml) met la page publique à jour. Il n'y met ni les essais ni les outils.
 
 ## Refaire le monde
 
@@ -59,7 +69,7 @@ Un seul fichier ne vient pas de là : `Web/monde/couleurs.bin.gz`. C'est une tab
 | Commande | Ce qu'elle vérifie |
 |---|---|
 | `Web/essais/tout.sh /tmp/massif` | la logique, nombre à nombre, contre le C++ du jeu ; la netteté qui s'adapte, face à des cartes graphiques inventées ; un faux home trainer et un faux Zwift Click ; la mémoire des sorties |
-| `Web/essais/pages.sh` | des séances entières jouées dans un Chrome invisible, sans carte graphique ; l'envoi vers un faux Strava ; l'onglet caché |
+| `Web/essais/pages.sh` | des séances entières jouées dans un Chrome invisible, sans carte graphique ; l'envoi vers un faux Strava ; la page publique, sans envoi direct ; l'onglet caché |
 | `node Web/essais/vues.mjs images/` | les mêmes vues que `Scripts/vues.sh`, à comparer côte à côte |
 | `node Web/essais/tour.mjs couts` | ce que coûte une image tout au long de la boucle |
 | `node Web/essais/tour.mjs reel` | la cadence réelle pendant un tour complet, en onze minutes |

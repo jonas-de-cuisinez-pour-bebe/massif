@@ -1,0 +1,38 @@
+# Met la version navigateur en ligne à chaque envoi qui la touche : https://jonas-de-cuisinez-pour-bebe.github.io/massif/
+name: Page du jeu
+
+on:
+  push:
+    branches: [main]
+    paths: ['Web/**', '.github/workflows/page.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publie.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: Web
+      # Le jeu seul : ni les essais, ni les outils, ni strava.html, qui ne sert qu'à l'envoi direct
+      - run: |
+          mkdir site
+          cp -r Web/index.html Web/style.css Web/icone.svg Web/js Web/monde Web/polices Web/vendor site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: publie
+        uses: actions/deploy-pages@v4

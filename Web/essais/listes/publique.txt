@@ -1,0 +1,12 @@
+# La page vue d'une autre adresse que localhost : l'envoi direct n'est pas proposé, même si des clés traînent dans le navigateur
+0.1 js localStorage.setItem('massif.strava', JSON.stringify({ numero: '12345', secret: '0'.repeat(40), reprise: 'inventee' }))
+0.3 accelere 411
+1.2 touche Escape
+1.6 touche Enter
+5.2 touche Enter
+5.6 js if (massif.fin.page!==3||massif.fin.direct||massif.fin.boutons.join()!=='main,retour') throw Error('seulement à la main : '+massif.fin.boutons)
+5.8 photo u01_strava
+6.0 touche Enter
+6.6 js if (!massif.fin.aLaMain||!window.fichiers['seance.tcx']) throw Error('le fichier de la sortie devait être donné')
+6.8 photo u02_main
+7.0 fin

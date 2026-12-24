@@ -56,14 +56,14 @@ export class Fin {
     if (this.page === QUESTION) L = vide ? ['rester', 'quitter'] : ['finir', 'rester'];
     else if (this.page === RETROUVEE) L = this.j.retrouvee.fraiche && !this.j.retrouvee.finie ? ['reprendre', 'bilan', 'encore'] : ['bilan', 'encore'];
     else if (this.page === BILAN) L = [...f === strava.EN_LIGNE ? ['voir'] : this.vaut ? ['publier'] : [], ...images ? ['photos'] : this.nom ? ['fichiers'] : [], 'encore', 'quitter'];
-    else if (this.page === STRAVA) L = this.aLaMain ? ['page', 'images', 'retour'] : !this.direct ? ['direct', 'main', 'retour'] : {
+    else if (this.page === STRAVA) L = this.aLaMain ? ['page', 'images', 'retour'] : !this.direct ? [...strava.CHEZ_LUI ? ['direct'] : [], 'main', 'retour'] : {
       [strava.CLES]: ['site', 'coller', 'retour'], [strava.COMPTE]: ['relier', 'coller', 'retour'], [strava.NAVIGATEUR]: ['annuler'], [strava.PRET]: ['envoyer', 'phrase', 'delier', 'retour'],
       [strava.ENVOI]: [], [strava.ATTENTE]: [], [strava.EN_LIGNE]: images ? ['photos', 'voir', 'retour'] : ['voir', 'fichiers', 'retour'], [strava.ECHEC]: ['reessayer', 'main', 'retour'] }[f] ?? ['retour'];
     if (L.join() === this.boutons.join()) return;
     this.boutons = L; this.choix = 0; ++this.version;
   }
   mot(b) {
-    return { rester: this.j.journal.vide ? 'Rester' : 'Continuer', finir: 'Terminer la séance', quitter: 'Quitter Massif', publier: 'Publier sur Strava', fichiers: 'Télécharger la sortie', encore: 'Nouvelle séance', retour: 'Retour', direct: 'Envoi direct', main: 'À la main',
+    return { rester: this.j.journal.vide ? 'Rester' : 'Continuer', finir: 'Terminer la séance', quitter: 'Quitter Massif', publier: 'Publier sur Strava', fichiers: 'Télécharger la sortie', encore: 'Nouvelle séance', retour: 'Retour', direct: 'Envoi direct', main: strava.CHEZ_LUI ? 'À la main' : "Préparer l'envoi",
       site: 'Ouvrir la page de Strava', coller: this.facteur.etape === strava.COMPTE ? 'Changer les clés' : 'Coller', relier: 'Connect with Strava', annuler: 'Annuler', envoyer: 'Publier', phrase: `Phrase sur Zwift : ${this.phrase ? 'oui' : 'non'}`, delier: 'Oublier mes clés',
       voir: 'View on Strava', reessayer: 'Réessayer', page: "Ouvrir la page d'envoi", images: 'Télécharger les photos', photos: this.donnees ? 'Ouvrir ma sortie' : 'Ajouter les photos', reprendre: 'Reprendre la route', bilan: 'Voir le bilan' }[b];
   }
@@ -140,7 +140,7 @@ export class Fin {
     if (this.rideau >= 1 && this.tirage < 1 && !this.jeton) this.developpe();
     if (this.page === STRAVA) {
       const f = this.facteur, vu = `${f.etape} ${f.pourquoi} ${f.cles.numero} ${!!f.cles.secret}`; if (vu !== this.vu) { this.vu = vu; ++this.version; if (f.etape === strava.EN_LIGNE) j.memoire.prend(moi.parti); }
-      if (f.etape >= strava.COMPTE && !this.aLaMain && this.age < 1.5) this.direct = true; // déjà réglé : droit au but
+      if (strava.CHEZ_LUI && f.etape >= strava.COMPTE && !this.aLaMain && this.age < 1.5) this.direct = true; // déjà réglé : droit au but
       this.donne();
     }
     // La séance est gardée chaque minute : une coupure n'emporte rien.

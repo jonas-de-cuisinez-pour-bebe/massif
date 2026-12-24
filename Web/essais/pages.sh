@@ -12,6 +12,7 @@ lance perdue node essais/seance.mjs essais/listes/perdue.txt "$D/perdue" 'essais
 lance clavier node essais/seance.mjs essais/listes/clavier.txt "$D/clavier" 'essais/aveugle/'
 lance reveil node essais/seance.mjs essais/listes/reveil.txt "$D/reveil" 'essais/aveugle/?trainer=160'
 lance strava node essais/strava.mjs
+MASSIF="http://massif.localhost:$PORT" lance publique node essais/seance.mjs essais/listes/publique.txt "$D/publique" 'essais/aveugle/?trainer=160'
 CARTE=fausse lance ile node essais/seance.mjs essais/listes/home-trainer.txt "$D/ile" '?trainer=160'
 CARTE=fausse-seule lance ile-firefox node essais/seance.mjs essais/listes/clavier.txt "$D/ile-firefox"
 lance cache node essais/cache.mjs
