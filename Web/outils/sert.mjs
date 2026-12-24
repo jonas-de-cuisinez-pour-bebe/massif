@@ -14,6 +14,8 @@ createServer((q, r) => {
     const e = `"${s.size}-${s.mtimeMs}"`;
     if (q.headers['if-none-match'] === e) { r.writeHead(304); return r.end(); }
     r.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'content-length': s.size, 'cache-control': 'no-cache', etag: e });
-    createReadStream(p).pipe(r);
+    createReadStream(p).on('error', () => r.destroy()).pipe(r);
   } catch { r.writeHead(404); r.end('rien ici'); }
+}).on('error', e => {
+  console.log(e.code === 'EADDRINUSE' ? `Le port ${PORT} est déjà pris : le jeu tourne peut-être déjà, ouvre http://localhost:${PORT}/. Sinon, choisis-en un autre : node Web/outils/sert.mjs ${PORT + 1}` : e.message); process.exit(1);
 }).listen(PORT, '127.0.0.1', () => console.log(`Massif : http://localhost:${PORT}/`));
